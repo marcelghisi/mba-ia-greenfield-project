@@ -88,6 +88,9 @@ _Subprojects in scope:_
 
 **Decision:** A (Multipart S3 com URLs pré-assinadas)
 
+**Revisions:**
+- 2026-12-25 — URLs das partes são pedidas em lotes de até 100, e as rotas de vídeo têm limites próprios: 60 requisições/min por rota e IP, e 120/min em streaming. Rationale: o `ThrottlerGuard` global permite 10/min por rota e IP, o que bloquearia 640 partes pedidas uma a uma, a consulta de status e o player.
+
 ---
 
 ## TD-03: Conclusão do upload e uploads abandonados
@@ -118,6 +121,9 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (conclusão pelo cliente com validação e limpeza agendada)** — a opção B não elimina o endpoint de conclusão e acrescenta configuração específica do provedor. Sugestão: janela de retomada de 24h, igual ao padrão do MinIO; depois dela, abortar o multipart e remover o rascunho que nunca recebeu o arquivo completo.
 
 **Decision:** A (Conclusão pelo cliente, com validação e limpeza agendada)
+
+**Revisions:**
+- 2026-12-25 — A limpeza roda no processo do worker, pelo Job Scheduler do BullMQ, em uma fila de manutenção separada da fila de vídeos. Rationale: faltava definir quem executa a tarefa. O agendador dispensa biblioteca nova, e a fila separada evita que a limpeza espere um vídeo longo, já que a concorrência é 1.
 
 ---
 
@@ -344,6 +350,9 @@ _Subprojects in scope:_
 
 **Decision:** A (Pronto = acessível a quem tem o link)
 
+**Revisions:**
+- 2026-12-25 — Rotas públicas de vídeo usam autenticação opcional: sem token, anônimo; token válido identifica o dono; token inválido ou expirado, 401. O dono consulta o status sempre; streaming e download exigem vídeo pronto também para ele (409 se não estiver; 404 para os demais). Rationale: o `JwtAuthGuard` ignora o token em rotas `@Public()`, então o dono não seria reconhecido, e antes de `ready` não há arquivo validado para entregar. Substitui, para streaming e download, a regra "é o dono, ou o vídeo está pronto".
+
 ---
 
 ## TD-11: Modelo do ciclo de status
@@ -436,6 +445,9 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (publicar e reconciliar)**, em conjunto com a TD-01 opção A — com um só tipo de job, a varredura dá a mesma garantia final do outbox com menos peças, e pode compartilhar o agendamento da limpeza da TD-03. Se a TD-01 for pg-boss, a recomendação passa a ser a opção C.
 
 **Decision:** A (Publicar após o commit, com reconciliação periódica)
+
+**Revisions:**
+- 2026-12-25 — A reconciliação usa o mesmo agendador e a mesma fila de manutenção da TD-03, e o worker registra os agendamentos sempre que inicia. Rationale: faltava definir quem executa a tarefa. Registrar de novo não duplica o agendamento e o recria se o Redis perder os dados.
 
 ---
 
