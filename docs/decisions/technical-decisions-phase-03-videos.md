@@ -90,6 +90,7 @@ _Subprojects in scope:_
 
 **Revisions:**
 - 2026-12-25 — URLs das partes são pedidas em lotes de até 100, e as rotas de vídeo têm limites próprios: 60 requisições/min por rota e IP, e 120/min em streaming. Rationale: o `ThrottlerGuard` global permite 10/min por rota e IP, o que bloquearia 640 partes pedidas uma a uma, a consulta de status e o player.
+- 2026-12-26 — Os limites das rotas de vídeo contam por usuário autenticado, com IP só para anônimos; os valores continuam 60/min e 120/min em streaming. Rationale: no BFF estrito (`phase-02-auth-frontend/TD-01`) todos chegam com o IP do servidor Next.js e dividiriam o mesmo limite. Pendência para a fase do frontend: o BFF repassar o IP real dos anônimos, e a API confiar nesse cabeçalho só quando vier dele.
 
 ---
 
@@ -219,6 +220,9 @@ _Subprojects in scope:_
 
 **Decision:** A (Mesmo código, processo e container separados)
 
+**Revisions:**
+- 2026-12-26 — A imagem de desenvolvimento, com FFmpeg, é a mesma para a API e o worker, que continuam em containers separados. Rationale: os testes de integração do processamento usam o FFmpeg real, e `npm test` roda no container da API. Substitui a ideia de instalar o FFmpeg só na imagem do worker.
+
 ---
 
 ## TD-07: Extração de metadados e geração de thumbnail
@@ -323,6 +327,9 @@ _Subprojects in scope:_
 **Recommendation:** **Option A (redirecionamento para URL assinada)** — entrega streaming real e download sem carregar a API. Sugestão: validade de 6 horas para streaming e 1 hora para iniciar o download. Sem transcodificação, formatos que o navegador não lê não tocariam; por isso, aceitar só MP4 e WebM nesta fase, conferindo o formato real no `ffprobe`. Codecs incomuns dentro desses formatos ainda podem não tocar em alguns navegadores.
 
 **Decision:** A (API autoriza e redireciona para URL assinada)
+
+**Revisions:**
+- 2026-12-26 — A consulta do vídeo devolve a URL assinada da thumbnail, válida por 1 hora, ou `null` enquanto o vídeo não estiver pronto; não há rota própria para a thumbnail. Rationale: o bucket é privado (TD-04), e faltava definir como o cliente obtém a imagem.
 
 ---
 
@@ -448,6 +455,7 @@ _Subprojects in scope:_
 
 **Revisions:**
 - 2026-12-25 — A reconciliação usa o mesmo agendador e a mesma fila de manutenção da TD-03, e o worker registra os agendamentos sempre que inicia. Rationale: faltava definir quem executa a tarefa. Registrar de novo não duplica o agendamento e o recria se o Redis perder os dados.
+- 2026-12-26 — Frequências: reconciliação a cada 5 minutos, para vídeos em `processing` há mais de 15 minutos; limpeza da TD-03 a cada 1 hora. Na reconciliação: sem job, publica de novo; com job ativo, aguardando ou agendado para nova tentativa, não altera; com job que esgotou as tentativas, marca `failed`. Rationale: sem tempos definidos o plano teria que inventá-los, e republicar job esgotado criaria um ciclo sem fim com vídeos que derrubam o worker.
 
 ---
 
