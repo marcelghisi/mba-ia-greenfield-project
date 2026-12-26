@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 4/18 completed
+**SIs:** 5/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -38,9 +38,13 @@
   - `StorageModule` ainda não é importado por nenhum módulo; isso ocorre nos próximos passos.
 
 ### SI-03.5 — Implementar publicação na fila de vídeos
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 180/180 e E2E 52/52, incluindo video-queue.service.integration-spec.ts (7, contra o Redis real), queue.module.spec.ts (1) e videos.module.spec.ts (1); `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - A falha rápida usa um limite de 3s na publicação, e não `enableOfflineQueue: false`: a documentação do BullMQ avisa que essa opção não cobre um Redis já fora do ar quando a fila é criada.
+  - Depois do limite, a publicação ainda pode chegar ao Redis quando ele voltar; o `jobId` impede duplicidade.
+  - O Redis fora do ar é simulado com uma porta fechada. O container `redis` não foi parado.
+  - `QueueModule` é importado por `VideosModule`, e a API passa a abrir conexão com o Redis ao iniciar.
 
 ### SI-03.6 — Adicionar autenticação opcional e limite por usuário
 - **Status:** pending
