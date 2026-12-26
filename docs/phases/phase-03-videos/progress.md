@@ -1,0 +1,97 @@
+# phase-03-videos — Progress
+
+**Status:** in_progress
+**SIs:** 1/18 completed
+
+### SI-03.1 — Infra: instalar dependências e configurar storage e fila
+- **Status:** completed
+- **Tests:** 11/11 passing em `src/config` (env.validation.integration-spec.ts, swagger.config.spec.ts); `app.e2e-spec.ts` 1/1; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - **Dependência fora do plano:** instalado `ioredis@^5.11.1`. O BullMQ 6 não traz mais o cliente Redis (é peer dependency opcional) e não conecta sem ele. A linha 6 conflita com o peer `^5.0.4` do TypeORM 0.3.
+  - Prova extra, com Redis temporário: um job foi publicado e consumido dentro do Jest, que encerrou sozinho com fila, eventos e worker fechados no `finally`. O BullMQ recusa `jobId` só de números; o `videoId` é UUID, então não é afetado.
+  - `npm audit` aponta 108 vulnerabilidades no projeto; nenhuma nas bibliotecas novas. Fora do escopo.
+
+### SI-03.2 — Infra: subir MinIO, Redis e FFmpeg no Docker Compose
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.3 — Criar entidade Video e migration
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.4 — Implementar StorageService
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.5 — Implementar publicação na fila de vídeos
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.6 — Adicionar autenticação opcional e limite por usuário
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.7 — Iniciar upload com pré-cadastro do rascunho
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.8 — Assinar e consultar partes do upload
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.9 — Concluir upload e disparar o processamento
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.10 — Cancelar upload
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.11 — Consultar vídeo com regra de acesso única
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.12 — Assistir por streaming e baixar o vídeo
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.13 — Extrair metadados e gerar thumbnail com FFmpeg
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.14 — Processar vídeo em segundo plano
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.15 — Subir o worker em container próprio
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.16 — Reconciliar vídeos parados e limpar uploads abandonados
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.17 — Verificar o fluxo completo e o arquivo de 10GB
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none
+
+### SI-03.18 — Atualizar contrato OpenAPI e documentação
+- **Status:** pending
+- **Tests:** —
+- **Observations:** none

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'dotenv';
 import { envValidationSchema } from './env.validation';
 
 const requiredEnv = {
@@ -6,6 +9,8 @@ const requiredEnv = {
   DB_NAME: 'db',
   JWT_SECRET: 'secret',
   JWT_REFRESH_SECRET: 'refresh-secret',
+  STORAGE_ACCESS_KEY: 'any-access',
+  STORAGE_SECRET_KEY: 'any-secret',
 };
 
 const validate = (env: Record<string, string>) =>
@@ -38,5 +43,50 @@ describe('envValidationSchema — SWAGGER_ENABLED', () => {
     };
     expect(error).toBeUndefined();
     expect(value.SWAGGER_ENABLED).toBe('false');
+  });
+});
+
+describe('envValidationSchema — storage and queue', () => {
+  it.each(['STORAGE_ACCESS_KEY', 'STORAGE_SECRET_KEY'] as const)(
+    'should reject an environment without %s, naming it',
+    (key) => {
+      const env: Record<string, string> = { ...requiredEnv };
+      delete env[key];
+
+      const { error } = envValidationSchema.validate(env, {
+        abortEarly: false,
+      });
+
+      expect(error?.message).toContain(key);
+    },
+  );
+
+  it('should default hosts to the Compose service names', () => {
+    const { value, error } = validate({}) as {
+      value: Record<string, unknown>;
+      error?: Error;
+    };
+
+    expect(error).toBeUndefined();
+    expect(value).toMatchObject({
+      STORAGE_ENDPOINT: 'http://minio:9000',
+      STORAGE_PUBLIC_ENDPOINT: 'http://localhost:9000',
+      STORAGE_REGION: 'us-east-1',
+      STORAGE_VIDEOS_BUCKET: 'videos',
+      STORAGE_THUMBNAILS_BUCKET: 'thumbnails',
+      REDIS_HOST: 'redis',
+      REDIS_PORT: 6379,
+      QUEUE_PREFIX: 'streamtube',
+    });
+  });
+
+  it('should accept .env.example as a complete environment', () => {
+    const example = parse(readFileSync(join(process.cwd(), '.env.example')));
+
+    const { error } = envValidationSchema.validate(example, {
+      abortEarly: false,
+    });
+
+    expect(error).toBeUndefined();
   });
 });
