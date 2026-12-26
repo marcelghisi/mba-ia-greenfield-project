@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 2/18 completed
+**SIs:** 3/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -21,9 +21,11 @@
   - A porta do Redis não é publicada na máquina; só os containers o acessam.
 
 ### SI-03.3 — Criar entidade Video e migration
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 156/156 e E2E 52/52, incluindo video.entity.integration-spec.ts (6), videos.module.spec.ts (1) e migrations.integration-spec.ts (3); `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - Migration `CreateVideos1798246398350` gerada pela CLI e provada com `migration:run`, `migration:revert` e `migration:run`.
+  - Dez arquivos de teste das Fases 01 e 02 receberam `Video` na lista de entidades: a relação em `Channel` exige isso. Nenhuma verificação deles mudou.
 
 ### SI-03.4 — Implementar StorageService
 - **Status:** pending
