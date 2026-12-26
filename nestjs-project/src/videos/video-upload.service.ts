@@ -17,6 +17,7 @@ import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import { originalVideoObject } from './video-objects.util';
 import { VideoQueueService } from './video-queue.service';
+import { buildVideoUrl } from './video-url.util';
 import {
   PART_URL_LIFETIME_SECONDS,
   UPLOAD_LIFETIME_MS,
@@ -71,7 +72,7 @@ export class VideoUploadService {
 
     return {
       public_id: video.public_id,
-      url: `${this.app.url}/videos/${video.public_id}`,
+      url: buildVideoUrl(this.app.url, video.public_id),
       title: video.title,
       status: video.status,
       part_size_bytes: UPLOAD_PART_SIZE_BYTES,

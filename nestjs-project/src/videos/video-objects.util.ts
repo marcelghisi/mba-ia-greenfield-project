@@ -5,3 +5,7 @@ import type { StorageObject } from '../storage/storage.types';
 export function originalVideoObject(videoId: string): StorageObject {
   return { bucket: 'videos', key: `${videoId}/original` };
 }
+
+export function thumbnailObject(videoId: string): StorageObject {
+  return { bucket: 'thumbnails', key: `${videoId}/thumbnail.jpg` };
+}

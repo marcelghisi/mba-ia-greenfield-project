@@ -15,11 +15,15 @@ import storageConfig from '../../src/config/storage.config';
 import { MailService } from '../../src/mail/mail.service';
 import { MultipartUploadNotFoundError } from '../../src/storage/storage.exceptions';
 import { StorageService } from '../../src/storage/storage.service';
+import { Channel } from '../../src/channels/entities/channel.entity';
 import { cleanAllTables } from '../../src/test/create-test-data-source';
 import type { SignPartsResponseDto } from '../../src/videos/dto/sign-parts-response.dto';
 import type { StartUploadResponseDto } from '../../src/videos/dto/start-upload-response.dto';
 import { Video } from '../../src/videos/entities/video.entity';
-import { originalVideoObject } from '../../src/videos/video-objects.util';
+import {
+  originalVideoObject,
+  thumbnailObject,
+} from '../../src/videos/video-objects.util';
 import { VIDEOS_QUEUE } from '../../src/videos/videos.constants';
 
 const PASSWORD = 'password123';
@@ -187,6 +191,24 @@ export class VideosE2eApp {
     expect(stored.status).toBe(200);
   }
 
+  /** Saves a video straight to the database, in any status. */
+  async insertVideo(
+    ownerEmail: string,
+    data: Partial<Video> & Pick<Video, 'public_id' | 'status'>,
+  ): Promise<Video> {
+    const channel = await this.dataSource
+      .getRepository(Channel)
+      .findOneByOrFail({ user: { email: ownerEmail } });
+    return this.videos.save({
+      channel_id: channel.id,
+      title: 'Férias',
+      original_filename: 'ferias.mp4',
+      content_type: 'video/mp4',
+      size_bytes: 1024,
+      ...data,
+    });
+  }
+
   private async discardFiles(): Promise<void> {
     const videos = await this.videos
       .createQueryBuilder('video')
@@ -195,6 +217,7 @@ export class VideosE2eApp {
     for (const { id, upload_id } of videos) {
       const original = originalVideoObject(id);
       await this.storage.deleteObject(original);
+      await this.storage.deleteObject(thumbnailObject(id));
       if (!upload_id) continue;
       try {
         await this.storage.abortMultipartUpload(original, upload_id);

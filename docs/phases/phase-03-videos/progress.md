@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 10/18 completed
+**SIs:** 11/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -89,9 +89,12 @@
   - `discardDraft(videoId)` é a rotina que a limpeza de SI-03.16 vai reutilizar.
 
 ### SI-03.11 — Consultar vídeo com regra de acesso única
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 240/240 e E2E 83/83, incluindo os 6 cenários de videos-get.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - Contradição do plano: o critério diz que nenhuma resposta contém o `id` interno nem a chave do storage, mas a URL assinada da thumbnail leva a chave `{videoId}/thumbnail.jpg`, definida na TD-04. O teste exige que nenhum outro valor contenha o `id`. O `id` não é aceito por nenhuma rota, e os buckets são privados.
+  - As URLs assinadas de partes (SI-03.8) também levam o `id`, mas só o dono as recebe.
+  - A montagem da URL do vídeo foi extraída para `video-url.util.ts`, usada também ao iniciar o upload.
 
 ### SI-03.12 — Assistir por streaming e baixar o vídeo
 - **Status:** pending
