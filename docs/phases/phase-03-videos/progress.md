@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 3/18 completed
+**SIs:** 4/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -28,9 +28,14 @@
   - Dez arquivos de teste das Fases 01 e 02 receberam `Video` na lista de entidades: a relação em `Channel` exige isso. Nenhuma verificação deles mudou.
 
 ### SI-03.4 — Implementar StorageService
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 172/172 e E2E 52/52, incluindo storage.service.integration-spec.ts (10, contra o MinIO real), storage.service.spec.ts (5) e storage.module.spec.ts (1); `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - `paginateListParts` sozinho entra em laço infinito com o MinIO, que devolve `NextPartNumberMarker` "0" na última página. `listParts` para quando `IsTruncated` é falso; o trecho de `library-refs.md` não tem essa parada.
+  - A listagem com mais de uma página não tem teste automatizado; o limite de 10GiB em partes de 16MiB dá 640 partes, abaixo das 1000 de uma página.
+  - Respostas 5xx do storage também viram `STORAGE_UNAVAILABLE`, além das falhas de conexão previstas no plano.
+  - Tempos limite acrescentados: 3s para conectar e 60s por requisição. O padrão do SDK é esperar sem limite.
+  - `StorageModule` ainda não é importado por nenhum módulo; isso ocorre nos próximos passos.
 
 ### SI-03.5 — Implementar publicação na fila de vídeos
 - **Status:** pending
