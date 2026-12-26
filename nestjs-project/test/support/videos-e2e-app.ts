@@ -10,11 +10,13 @@ import { DataSource, Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { DomainExceptionFilter } from '../../src/common/filters/domain-exception.filter';
 import { ValidationExceptionFilter } from '../../src/common/filters/validation-exception.filter';
+import queueConfig from '../../src/config/queue.config';
 import storageConfig from '../../src/config/storage.config';
 import { MailService } from '../../src/mail/mail.service';
 import { MultipartUploadNotFoundError } from '../../src/storage/storage.exceptions';
 import { StorageService } from '../../src/storage/storage.service';
 import { cleanAllTables } from '../../src/test/create-test-data-source';
+import type { SignPartsResponseDto } from '../../src/videos/dto/sign-parts-response.dto';
 import type { StartUploadResponseDto } from '../../src/videos/dto/start-upload-response.dto';
 import { Video } from '../../src/videos/entities/video.entity';
 import { originalVideoObject } from '../../src/videos/video-objects.util';
@@ -37,11 +39,16 @@ export class VideosE2eApp {
   ) {}
 
   static async create(
-    storageOverrides: Partial<ConfigType<typeof storageConfig>> = {},
+    overrides: {
+      storage?: Partial<ConfigType<typeof storageConfig>>;
+      queue?: Partial<ConfigType<typeof queueConfig>>;
+    } = {},
   ): Promise<VideosE2eApp> {
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(storageConfig.KEY)
-      .useValue({ ...storageConfig(), ...storageOverrides })
+      .useValue({ ...storageConfig(), ...overrides.storage })
+      .overrideProvider(queueConfig.KEY)
+      .useValue({ ...queueConfig(), ...overrides.queue })
       .compile();
     const app = module.createNestApplication<INestApplication<App>>();
     app.useGlobalPipes(
@@ -87,14 +94,13 @@ export class VideosE2eApp {
   }
 
   async reset(): Promise<void> {
-    await this.abortOpenUploads();
+    await this.discardFiles();
     await cleanAllTables(this.dataSource);
     await this.queue.obliterate({ force: true });
     this.throttlerStorage.storage.clear();
   }
 
   async close(): Promise<void> {
-    await this.reset();
     await this.app.close();
   }
 
@@ -151,18 +157,47 @@ export class VideosE2eApp {
     return res.body as StartUploadResponseDto;
   }
 
-  private async abortOpenUploads(): Promise<void> {
-    const open = await this.videos
+  async signParts(
+    token: string,
+    publicId: string,
+    partNumbers: number[],
+  ): Promise<SignPartsResponseDto> {
+    const res = await this.call(
+      'post',
+      `/videos/${publicId}/upload/part-urls`,
+      token,
+    )
+      .send({ part_numbers: partNumbers })
+      .expect(200);
+    return res.body as SignPartsResponseDto;
+  }
+
+  /** Sends one part straight to the storage, like the browser would. */
+  async sendPart(
+    token: string,
+    publicId: string,
+    partNumber: number,
+    size: number,
+  ): Promise<void> {
+    const { parts } = await this.signParts(token, publicId, [partNumber]);
+    const stored = await fetch(parts[0].url, {
+      method: 'PUT',
+      body: new Uint8Array(size),
+    });
+    expect(stored.status).toBe(200);
+  }
+
+  private async discardFiles(): Promise<void> {
+    const videos = await this.videos
       .createQueryBuilder('video')
       .addSelect('video.upload_id')
-      .where('video.upload_id IS NOT NULL')
       .getMany();
-    for (const { id, upload_id } of open) {
+    for (const { id, upload_id } of videos) {
+      const original = originalVideoObject(id);
+      await this.storage.deleteObject(original);
+      if (!upload_id) continue;
       try {
-        await this.storage.abortMultipartUpload(
-          originalVideoObject(id),
-          upload_id!,
-        );
+        await this.storage.abortMultipartUpload(original, upload_id);
       } catch (error) {
         // why: the scenario itself may already have ended the upload.
         if (!(error instanceof MultipartUploadNotFoundError)) throw error;

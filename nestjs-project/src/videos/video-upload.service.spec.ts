@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
@@ -9,10 +10,12 @@ import {
 } from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
+import { VideoQueueService } from './video-queue.service';
 import { VideoUploadService } from './video-upload.service';
 import {
   ChannelNotFoundException,
   InvalidPartNumberException,
+  UploadIncompleteException,
   UploadNotInProgressException,
   VideoNotFoundException,
 } from './videos.exceptions';
@@ -43,7 +46,10 @@ describe('VideoUploadService', () => {
     createMultipartUpload: jest.fn(),
     getPartUploadUrl: jest.fn(),
     listParts: jest.fn(),
+    completeMultipartUpload: jest.fn(),
+    getObjectSize: jest.fn(),
   };
+  const queue = { publishProcessing: jest.fn() };
   let service: VideoUploadService;
 
   beforeEach(async () => {
@@ -66,6 +72,7 @@ describe('VideoUploadService', () => {
         { provide: getRepositoryToken(Video), useValue: repository },
         { provide: ChannelsService, useValue: channels },
         { provide: StorageService, useValue: storage },
+        { provide: VideoQueueService, useValue: queue },
         { provide: appConfig.KEY, useValue: { url: 'http://app.test' } },
       ],
     }).compile();
@@ -203,5 +210,94 @@ describe('VideoUploadService', () => {
     await expect(
       service.listParts('user-1', 'public-1'),
     ).rejects.toBeInstanceOf(UploadNotInProgressException);
+  });
+
+  describe('complete', () => {
+    const FULL = 16_777_216;
+    const BOTH_PARTS = [
+      { partNumber: 1, sizeBytes: FULL, etag: 'a' },
+      { partNumber: 2, sizeBytes: 1, etag: 'b' },
+    ];
+    const act = () => service.complete('user-1', 'public-1');
+
+    beforeEach(() => {
+      givenOwnVideo(TWO_PART_DRAFT);
+      storage.listParts.mockResolvedValue(BOTH_PARTS);
+      storage.getObjectSize.mockResolvedValue(FULL + 1);
+      repository.update.mockResolvedValue({ affected: 1 });
+    });
+
+    it.each([
+      ['a part is missing', [BOTH_PARTS[0]]],
+      [
+        'the last part is short',
+        [BOTH_PARTS[0]].concat({
+          partNumber: 2,
+          sizeBytes: 0,
+          etag: 'b',
+        }),
+      ],
+      [
+        'only the total matches',
+        [
+          { partNumber: 1, sizeBytes: 1, etag: 'a' },
+          { partNumber: 2, sizeBytes: FULL, etag: 'b' },
+        ],
+      ],
+    ])('should refuse the upload when %s', async (_case, parts) => {
+      storage.listParts.mockResolvedValue(parts);
+
+      await expect(act()).rejects.toBeInstanceOf(UploadIncompleteException);
+      expect(storage.completeMultipartUpload).not.toHaveBeenCalled();
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('should return the current status of a completed upload', async () => {
+      givenOwnVideo({ ...TWO_PART_DRAFT, status: VideoStatus.READY });
+
+      await expect(act()).resolves.toEqual({
+        public_id: 'public-1',
+        status: VideoStatus.READY,
+      });
+      expect(queue.publishProcessing).not.toHaveBeenCalled();
+    });
+
+    it('should accept a draft whose file the storage had already joined', async () => {
+      storage.listParts.mockRejectedValue(new MultipartUploadNotFoundError());
+
+      await expect(act()).resolves.toMatchObject({
+        status: VideoStatus.PROCESSING,
+      });
+      expect(queue.publishProcessing).toHaveBeenCalledWith('video-1');
+    });
+
+    it('should refuse a draft with neither upload nor file', async () => {
+      storage.listParts.mockRejectedValue(new MultipartUploadNotFoundError());
+      storage.getObjectSize.mockResolvedValue(null);
+
+      await expect(act()).rejects.toBeInstanceOf(UploadNotInProgressException);
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('should not publish when another call changed the status first', async () => {
+      repository.update.mockResolvedValue({ affected: 0 });
+
+      await act();
+
+      expect(queue.publishProcessing).not.toHaveBeenCalled();
+    });
+
+    it('should stay accepted when the queue is down', async () => {
+      const logError = jest.spyOn(Logger.prototype, 'error').mockReturnValue();
+      queue.publishProcessing.mockRejectedValue(new Error('queue down'));
+
+      await expect(act()).resolves.toMatchObject({
+        status: VideoStatus.PROCESSING,
+      });
+      expect(logError).toHaveBeenCalledWith(
+        expect.stringContaining('queue down'),
+      );
+      logError.mockRestore();
+    });
   });
 });

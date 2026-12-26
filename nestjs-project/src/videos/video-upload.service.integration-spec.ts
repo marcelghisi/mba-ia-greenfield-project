@@ -1,6 +1,8 @@
+import { getQueueToken } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import type { Queue } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { RefreshToken } from '../auth/entities/refresh-token.entity';
 import { VerificationToken } from '../auth/entities/verification-token.entity';
@@ -17,6 +19,7 @@ import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from './entities/video.entity';
 import { originalVideoObject } from './video-objects.util';
 import { VideoUploadService } from './video-upload.service';
+import { VIDEOS_QUEUE } from './videos.constants';
 import { VideosModule } from './videos.module';
 
 const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
@@ -26,6 +29,7 @@ describe('VideoUploadService (integration)', () => {
   let service: VideoUploadService;
   let storage: StorageService;
   let dataSource: DataSource;
+  let queue: Queue;
   let channel: Channel;
 
   beforeAll(async () => {
@@ -42,10 +46,14 @@ describe('VideoUploadService (integration)', () => {
     service = module.get(VideoUploadService);
     storage = module.get(StorageService, { strict: false });
     dataSource = module.get(DataSource);
+    queue = module.get<Queue>(getQueueToken(VIDEOS_QUEUE), { strict: false });
+    // hazard: obliterate below erases the whole queue under this prefix.
+    expect(queue.opts.prefix).toBe('test');
     await storage.ensureBuckets();
   });
 
   beforeEach(async () => {
+    await queue.obliterate({ force: true });
     await cleanAllTables(dataSource);
     const user = await dataSource
       .getRepository(User)
@@ -56,6 +64,7 @@ describe('VideoUploadService (integration)', () => {
   });
 
   afterAll(async () => {
+    await queue.obliterate({ force: true });
     await cleanAllTables(dataSource);
     await module.close();
   });
@@ -129,5 +138,38 @@ describe('VideoUploadService (integration)', () => {
       originalVideoObject(video.id),
       video.upload_id!,
     );
+  });
+
+  it('should join the file and queue one job for simultaneous completions', async () => {
+    const { public_id } = await service.start(channel.user_id, {
+      filename: 'ferias.mp4',
+      content_type: 'video/mp4',
+      size_bytes: 5,
+    });
+    const { parts } = await service.signParts(channel.user_id, public_id, [1]);
+    await fetch(parts[0].url, { method: 'PUT', body: 'abcde' });
+
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        service.complete(channel.user_id, public_id),
+      ),
+    );
+
+    expect(new Set(results.map(({ status }) => status))).toEqual(
+      new Set([VideoStatus.PROCESSING]),
+    );
+    const video = await dataSource
+      .getRepository(Video)
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .getOneOrFail();
+    expect(video.status).toBe(VideoStatus.PROCESSING);
+    expect(video.processing_started_at).toBeInstanceOf(Date);
+    expect(video.upload_id).toBeNull();
+    expect((await queue.getJobs()).map((job) => job.id)).toEqual([video.id]);
+
+    const object = originalVideoObject(video.id);
+    expect(await storage.getObjectSize(object)).toBe(5);
+    await storage.deleteObject(object);
   });
 });

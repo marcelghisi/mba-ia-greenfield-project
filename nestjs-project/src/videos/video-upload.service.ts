@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -8,6 +8,7 @@ import appConfig from '../config/app.config';
 import { MultipartUploadNotFoundError } from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
 import type { UploadedPart } from '../storage/storage.types';
+import type { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import type { ListPartsResponseDto } from './dto/list-parts-response.dto';
 import type { SignPartsResponseDto } from './dto/sign-parts-response.dto';
 import type { StartUploadResponseDto } from './dto/start-upload-response.dto';
@@ -15,6 +16,7 @@ import type { StartUploadDto } from './dto/start-upload.dto';
 import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import { originalVideoObject } from './video-objects.util';
+import { VideoQueueService } from './video-queue.service';
 import {
   PART_URL_LIFETIME_SECONDS,
   UPLOAD_LIFETIME_MS,
@@ -23,6 +25,7 @@ import {
 import {
   ChannelNotFoundException,
   InvalidPartNumberException,
+  UploadIncompleteException,
   UploadNotInProgressException,
   VideoNotFoundException,
 } from './videos.exceptions';
@@ -33,11 +36,14 @@ type VideoInUpload = Video & { upload_id: string };
 
 @Injectable()
 export class VideoUploadService {
+  private readonly logger = new Logger(VideoUploadService.name);
+
   constructor(
     @InjectRepository(Video)
     private readonly videoRepository: Repository<Video>,
     private readonly channelsService: ChannelsService,
     private readonly storageService: StorageService,
+    private readonly videoQueueService: VideoQueueService,
     @Inject(appConfig.KEY)
     private readonly app: ConfigType<typeof appConfig>,
   ) {}
@@ -118,15 +124,104 @@ export class VideoUploadService {
     };
   }
 
+  async complete(
+    userId: string,
+    publicId: string,
+  ): Promise<CompleteUploadResponseDto> {
+    const video = await this.findOwnVideo(userId, publicId);
+    if (video.status !== VideoStatus.DRAFT) {
+      return { public_id: publicId, status: video.status };
+    }
+    this.assertUploadInProgress(video);
+    await this.assembleOriginal(video);
+
+    // invariant: only the call that wins this conditional update publishes, so
+    // simultaneous completions start the processing once.
+    const { affected } = await this.videoRepository.update(
+      { id: video.id, status: VideoStatus.DRAFT },
+      {
+        status: VideoStatus.PROCESSING,
+        processing_started_at: new Date(),
+        upload_id: null,
+      },
+    );
+    if (!affected) {
+      const current = await this.findOwnVideo(userId, publicId);
+      return { public_id: publicId, status: current.status };
+    }
+
+    await this.publishOrLeaveToReconciliation(video.id);
+    return { public_id: publicId, status: VideoStatus.PROCESSING };
+  }
+
+  private async assembleOriginal(video: VideoInUpload): Promise<void> {
+    const object = originalVideoObject(video.id);
+    try {
+      const parts = await this.storageService.listParts(
+        object,
+        video.upload_id,
+      );
+      if (!this.hasEveryPart(video, parts)) {
+        throw new UploadIncompleteException();
+      }
+      await this.storageService.completeMultipartUpload(
+        object,
+        video.upload_id,
+        parts,
+      );
+    } catch (error) {
+      // why: the storage forgets a finished upload, so this may be a repeated
+      // completion; the object itself tells whether the file is there.
+      if (!(error instanceof MultipartUploadNotFoundError)) throw error;
+    }
+
+    const storedSize = await this.storageService.getObjectSize(object);
+    if (storedSize !== video.size_bytes) {
+      throw new UploadNotInProgressException();
+    }
+  }
+
+  // why: checking each size, not only the total, also refuses parts the storage
+  // would reject for being too small.
+  private hasEveryPart(video: Video, parts: UploadedPart[]): boolean {
+    const partCount = this.countParts(video);
+    const lastPartSize =
+      video.size_bytes - (partCount - 1) * UPLOAD_PART_SIZE_BYTES;
+    return (
+      parts.length === partCount &&
+      parts.every(
+        ({ partNumber, sizeBytes }, index) =>
+          partNumber === index + 1 &&
+          sizeBytes ===
+            (partNumber === partCount ? lastPartSize : UPLOAD_PART_SIZE_BYTES),
+      )
+    );
+  }
+
+  // why: the video is already saved as processing, so failing the request would
+  // mislead the client; the periodic reconciliation publishes it again.
+  private async publishOrLeaveToReconciliation(videoId: string): Promise<void> {
+    try {
+      await this.videoQueueService.publishProcessing(videoId);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Could not queue video ${videoId}: ${reason}`);
+    }
+  }
+
   private async findOwnUploadInProgress(
     userId: string,
     publicId: string,
   ): Promise<VideoInUpload> {
     const video = await this.findOwnVideo(userId, publicId);
+    this.assertUploadInProgress(video);
+    return video;
+  }
+
+  private assertUploadInProgress(video: Video): asserts video is VideoInUpload {
     if (video.status !== VideoStatus.DRAFT || !video.upload_id) {
       throw new UploadNotInProgressException();
     }
-    return video as VideoInUpload;
   }
 
   // invariant: someone else's video answers exactly like a missing one, so the

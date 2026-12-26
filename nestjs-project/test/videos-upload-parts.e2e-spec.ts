@@ -28,6 +28,7 @@ describe('videos-upload-parts', () => {
   });
 
   afterAll(async () => {
+    await api.reset();
     await api.close();
   });
 
@@ -39,16 +40,6 @@ describe('videos-upload-parts', () => {
 
   function listParts(token: string | null, id: string) {
     return api.call('get', `/videos/${id}/upload/parts`, token);
-  }
-
-  async function sendPart(partNumber: number, size: number): Promise<void> {
-    const res = await signParts([partNumber], tokenA, publicId).expect(200);
-    const { parts } = res.body as SignPartsResponseDto;
-    const stored = await fetch(parts[0].url, {
-      method: 'PUT',
-      body: new Uint8Array(size),
-    });
-    expect(stored.status).toBe(200);
   }
 
   // 1. POST /videos/:publicId/upload/part-urls
@@ -89,7 +80,7 @@ describe('videos-upload-parts', () => {
 
   // 2. GET /videos/:publicId/upload/parts
   it('2.1 lists-only-received-parts', async () => {
-    await sendPart(1, PART_SIZE);
+    await api.sendPart(tokenA, publicId, 1, PART_SIZE);
     const interrupted = await listParts(tokenA, publicId).expect(200);
     expect(interrupted.body).toEqual({
       part_size_bytes: PART_SIZE,
@@ -97,7 +88,7 @@ describe('videos-upload-parts', () => {
       uploaded_parts: [{ part_number: 1, size_bytes: PART_SIZE }],
     });
 
-    await sendPart(2, LAST_PART_SIZE);
+    await api.sendPart(tokenA, publicId, 2, LAST_PART_SIZE);
     const complete = await listParts(tokenA, publicId).expect(200);
     expect((complete.body as ListPartsResponseDto).uploaded_parts).toEqual([
       { part_number: 1, size_bytes: PART_SIZE },

@@ -32,7 +32,9 @@ describe('videos-start-upload', () => {
   beforeAll(async () => {
     api = await VideosE2eApp.create();
     await api.storage.ensureBuckets();
-    offlineApi = await VideosE2eApp.create({ endpoint: 'http://127.0.0.1:1' });
+    offlineApi = await VideosE2eApp.create({
+      storage: { endpoint: 'http://127.0.0.1:1' },
+    });
   });
 
   beforeEach(async () => {
@@ -41,6 +43,7 @@ describe('videos-start-upload', () => {
   });
 
   afterAll(async () => {
+    await api.reset();
     await api.close();
     await offlineApi.close();
   });

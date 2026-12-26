@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 8/18 completed
+**SIs:** 9/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -72,9 +72,12 @@
   - `videos-start-upload.e2e-spec.ts` passou a usar os auxiliares comuns de `test/support/videos-e2e-app.ts`; os cenários não mudaram.
 
 ### SI-03.9 — Concluir upload e disparar o processamento
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 226/226 e E2E 73/73, incluindo os 7 cenários de videos-complete-upload.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - A conferência exige o tamanho exato de cada parte (16MiB, e o restante na última), e não só a soma: partes de tamanhos trocados somariam certo, mas o storage as recusaria com erro.
+  - Com o Redis fora do ar, a conclusão leva cerca de 3s, que é o limite da publicação, e responde 202.
+  - Vídeo que perdeu a mensagem só volta à fila com a reconciliação, que chega com o worker de manutenção.
 
 ### SI-03.10 — Cancelar upload
 - **Status:** pending

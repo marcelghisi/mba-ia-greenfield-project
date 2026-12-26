@@ -18,6 +18,7 @@ import type { JwtPayload } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ApiErrorEnvelope } from '../common/openapi/api-error-envelope.dto';
 import { VideoThrottle } from '../common/throttling/video-throttle.decorator';
+import { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import { ListPartsResponseDto } from './dto/list-parts-response.dto';
 import { SignPartsResponseDto } from './dto/sign-parts-response.dto';
 import { SignPartsDto } from './dto/sign-parts.dto';
@@ -143,5 +144,42 @@ export class VideoUploadsController {
     @Param('publicId') publicId: string,
   ): Promise<ListPartsResponseDto> {
     return this.videoUploadService.listParts(user.sub, publicId);
+  }
+
+  @Post(':publicId/upload/complete')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @VideoThrottle(60)
+  @ApiOperation({
+    summary: 'Complete the upload',
+    description:
+      'Checks the parts in the storage, joins them and queues the video for processing. Repeating the call is safe and returns the current status.',
+  })
+  @ApiResponse({
+    status: 202,
+    description: 'Upload accepted for processing',
+    type: CompleteUploadResponseDto,
+  })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or owned by another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Parts are missing, or there is no upload in progress',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage unavailable',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async complete(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<CompleteUploadResponseDto> {
+    return this.videoUploadService.complete(user.sub, publicId);
   }
 }
