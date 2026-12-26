@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 11/18 completed
+**SIs:** 12/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -97,9 +97,13 @@
   - A montagem da URL do vídeo foi extraída para `video-url.util.ts`, usada também ao iniciar o upload.
 
 ### SI-03.12 — Assistir por streaming e baixar o vídeo
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 260/260 e E2E 88/88, incluindo os 5 cenários de videos-playback.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - O nome do arquivo no download vai em duas formas: uma ASCII segura e outra codificada com o nome exato. Quebras de linha e outros caracteres de controle viram `_`.
+  - O redirecionamento é montado sem o corpo de texto que o Express acrescentaria, como pede o contrato.
+  - Nos testes, o endpoint público é o mesmo do interno; a assinatura com um host público diferente é coberta em SI-03.4.
+  - A reprodução em um navegador real não foi testada.
 
 ### SI-03.13 — Extrair metadados e gerar thumbnail com FFmpeg
 - **Status:** pending

@@ -15,7 +15,7 @@ import {
 } from '../test/create-test-data-source';
 import { User } from '../users/entities/user.entity';
 import { Video, VideoStatus } from './entities/video.entity';
-import { thumbnailObject } from './video-objects.util';
+import { originalVideoObject, thumbnailObject } from './video-objects.util';
 import { VideoNotFoundException } from './videos.exceptions';
 import { VideosModule } from './videos.module';
 import { VideosService } from './videos.service';
@@ -62,13 +62,16 @@ describe('VideosService (integration)', () => {
     await module.close();
   });
 
-  function saveVideo(status: VideoStatus): Promise<Video> {
+  function saveVideo(
+    status: VideoStatus,
+    original_filename = 'ferias.mp4',
+  ): Promise<Video> {
     return dataSource.getRepository(Video).save({
       public_id: PUBLIC_ID,
       channel_id: channel.id,
       title: 'Férias',
       status,
-      original_filename: 'ferias.mp4',
+      original_filename,
       content_type: 'video/mp4',
       size_bytes: 1024,
     });
@@ -102,5 +105,30 @@ describe('VideosService (integration)', () => {
     await expect(
       service.findReadable(PUBLIC_ID, channel.id),
     ).rejects.toBeInstanceOf(VideoNotFoundException);
+  });
+
+  it('should serve ranges for playback and the exact name for download', async () => {
+    const filename = 'férias "2026".mp4';
+    const video = await saveVideo(VideoStatus.READY, filename);
+    const original = originalVideoObject(video.id);
+    await storage.putObject(original, Buffer.from('0123456789'), 'video/mp4');
+
+    const playback = await fetch(
+      await service.getPlaybackUrl(PUBLIC_ID, undefined),
+      { headers: { Range: 'bytes=3-5' } },
+    );
+    expect(playback.status).toBe(206);
+    expect(playback.headers.get('content-type')).toBe('video/mp4');
+    expect(await playback.text()).toBe('345');
+
+    const download = await fetch(
+      await service.getDownloadUrl(PUBLIC_ID, undefined),
+    );
+    const disposition = download.headers.get('content-disposition')!;
+    expect(disposition.startsWith('attachment;')).toBe(true);
+    expect(decodeURIComponent(disposition.split("filename*=UTF-8''")[1])).toBe(
+      filename,
+    );
+    await storage.deleteObject(original);
   });
 });
