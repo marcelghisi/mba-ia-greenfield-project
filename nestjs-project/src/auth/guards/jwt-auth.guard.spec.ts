@@ -2,6 +2,7 @@ import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
+import { IS_OPTIONAL_AUTH_KEY } from '../decorators/optional-auth.decorator';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 const TEST_SECRET = 'test-secret';
@@ -87,5 +88,50 @@ describe('JwtAuthGuard', () => {
       headers: { authorization: `Bearer ${expiredToken}` },
     });
     await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+  });
+
+  describe('on @OptionalAuth() routes', () => {
+    beforeEach(() => {
+      mockReflector.getAllAndOverride.mockImplementation(
+        (key: string) => key === IS_OPTIONAL_AUTH_KEY,
+      );
+    });
+
+    afterEach(() => {
+      mockReflector.getAllAndOverride.mockReset();
+    });
+
+    it('lets a request without Authorization through as anonymous', async () => {
+      const request: Record<string, unknown> = { headers: {} };
+
+      await expect(guard.canActivate(makeContext(request))).resolves.toBe(true);
+      expect(request.user).toBeUndefined();
+    });
+
+    it('identifies the user of a valid token', async () => {
+      const token = jwtService.sign({ sub: 'user-1', email: 'a@example.com' });
+      const request: Record<string, unknown> = {
+        headers: { authorization: `Bearer ${token}` },
+      };
+
+      await expect(guard.canActivate(makeContext(request))).resolves.toBe(true);
+      expect(request.user).toMatchObject({ sub: 'user-1' });
+    });
+
+    it.each([
+      ['malformed', () => 'Bearer not-a-jwt'],
+      ['non-Bearer', () => 'Basic abc'],
+      [
+        'expired',
+        () =>
+          `Bearer ${jwtService.sign({ sub: 'user-1' }, { expiresIn: -60 })}`,
+      ],
+    ])('rejects a %s credential', async (_case, authorization) => {
+      const ctx = makeContext({ headers: { authorization: authorization() } });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
   });
 });

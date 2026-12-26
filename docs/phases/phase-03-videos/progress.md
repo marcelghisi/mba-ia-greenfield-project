@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 5/18 completed
+**SIs:** 6/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -47,9 +47,12 @@
   - `QueueModule` é importado por `VideosModule`, e a API passa a abrir conexão com o Redis ao iniciar.
 
 ### SI-03.6 — Adicionar autenticação opcional e limite por usuário
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 189/189 e E2E 52/52, incluindo jwt-auth.guard.spec.ts (10), user-or-ip.tracker.spec.ts (2) e video-throttle.decorator.spec.ts (2); `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - `video-throttle.decorator.spec.ts` não estava no plano: usa os dois guards reais para provar que o limite por usuário está ligado na ordem certa e que as demais rotas seguem no limite por IP.
+  - Em rota com autenticação opcional, qualquer cabeçalho `Authorization` que não seja um Bearer válido recebe 401.
+  - Requisição com token inválido recebe 401 antes do `ThrottlerGuard` e não conta no limite. Já era assim nas rotas protegidas da Fase 02.
 
 ### SI-03.7 — Iniciar upload com pré-cadastro do rascunho
 - **Status:** pending
