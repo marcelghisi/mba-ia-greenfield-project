@@ -181,12 +181,12 @@ export class VideosE2eApp {
     token: string,
     publicId: string,
     partNumber: number,
-    size: number,
+    content: number | Uint8Array<ArrayBuffer>,
   ): Promise<void> {
     const { parts } = await this.signParts(token, publicId, [partNumber]);
     const stored = await fetch(parts[0].url, {
       method: 'PUT',
-      body: new Uint8Array(size),
+      body: typeof content === 'number' ? new Uint8Array(content) : content,
     });
     expect(stored.status).toBe(200);
   }

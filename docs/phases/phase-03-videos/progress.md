@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 16/18 completed
+**SIs:** 17/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -145,9 +145,24 @@
   - Os testes usam o mesmo banco do worker. Rodar a suíte com o `video-worker` parado, para ele não mexer nos vídeos dos testes. Um banco só para testes fica como tarefa separada.
 
 ### SI-03.17 — Verificar o fluxo completo e o arquivo de 10GB
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 336/336 e E2E 89/89, incluindo videos-flow.e2e-spec.ts; `tsc --noEmit` e lint sem erros. Verificação de arquivo grande executada com `scripts/verify-large-upload.sh`
+- **Observations:**
+  - Medições em 2026-12-26, tudo na mesma máquina (sem a rede de um usuário real), 4 partes em paralelo:
+
+    | Arquivo | Partes | Envio | Processamento | Memória da API (início → pico) | Resposta mais lenta da API |
+    |---|---|---|---|---|---|
+    | 9,96 GiB | 638 | 8,2s | ready em 1,5s | 185 → 234 MiB | 23 ms |
+    | 9,96 GiB (repetição) | 638 | 8,0s | ready em 1,5s | 186 → 233 MiB | 10 ms |
+    | 5000 MiB | 313 | 3,9s | ready em 1,5s | 185 → 210 MiB | 8 ms |
+    | 2500 MiB | 157 | 2,3s | ready em 1,5s | 185 → 199 MiB | 40 ms |
+    | 1000 MiB | 63 | 0,7s | ready em 1,5s | 181 → 201 MiB | 4 ms |
+
+  - O FFmpeg leu o arquivo de 9,96 GiB pela URL sem baixá-lo; não foi preciso rever a TD-07.
+  - A memória da API sobe algumas dezenas de MiB com o número de requisições, e não com os bytes do arquivo, que não passam por ela.
+  - 1,5s é o intervalo da consulta de status, então o processamento pode ter sido mais rápido.
+  - O vídeo é um trecho curto repetido, com quadros-chave frequentes. Um arquivo com poucos quadros-chave pode demorar mais na thumbnail.
+  - Depois de apagar arquivos, o MinIO os mantém em uma lixeira interna e libera o espaço em segundo plano.
 
 ### SI-03.18 — Atualizar contrato OpenAPI e documentação
 - **Status:** pending
