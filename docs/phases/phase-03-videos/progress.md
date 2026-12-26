@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 17/18 completed
+**Status:** completed
+**SIs:** 18/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -165,6 +165,12 @@
   - Depois de apagar arquivos, o MinIO os mantém em uma lixeira interna e libera o espaço em segundo plano.
 
 ### SI-03.18 — Atualizar contrato OpenAPI e documentação
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 345/345 e E2E 89/89; `tsc --noEmit`, lint e build sem erros
+- **Observations:**
+  - `openapi:export` passou a compilar antes de exportar. Pelo `ts-node`, o plugin do Swagger não roda e todos os DTOs saíam sem campos, inclusive os de autenticação da Fase 02.
+  - As respostas 401 e 429 das rotas de vídeo não apontavam para o `ApiErrorEnvelope`; o novo teste de contrato encontrou a falha, corrigida nos dois controllers.
+  - Lacuna anterior à fase, registrada no `CLAUDE.md` do backend: o 401 do guard global e o 429 são respostas padrão do NestJS, sem o campo `error`. Corrigir muda a API de autenticação; fica como tarefa separada.
+  - O `README.md` também foi atualizado, embora não estivesse no plano, porque ainda descrevia a fase como planejada e não citava o `.env`.
+  - Clone novo verificado seguindo o `CLAUDE.md`, com containers isolados e sem publicar portas: instalação, migrations, worker, MinIO, Redis, `start:dev` e um vídeo de 60 MiB até `ready`.
+  - Os exemplos do `api.http` não foram executados em um cliente REST; as mesmas rotas são cobertas pelos testes E2E.

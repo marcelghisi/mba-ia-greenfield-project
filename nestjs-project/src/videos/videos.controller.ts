@@ -42,14 +42,22 @@ export class VideosController {
     description: 'Video details',
     type: VideoResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Invalid or expired access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or expired access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description:
       'Video not found, or not ready for someone other than its owner',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   async findOne(
     @Param('publicId') publicId: string,
     @CurrentUser() user: JwtPayload | undefined,
@@ -74,7 +82,11 @@ export class VideosController {
       Location: { description: 'Temporary URL', schema: { type: 'string' } },
     },
   })
-  @ApiResponse({ status: 401, description: 'Invalid or expired access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or expired access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description:
@@ -86,7 +98,11 @@ export class VideosController {
     description: 'The owner asked for a video that is not ready',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   async stream(
     @Param('publicId') publicId: string,
     @CurrentUser() user: JwtPayload | undefined,
@@ -113,7 +129,11 @@ export class VideosController {
       Location: { description: 'Temporary URL', schema: { type: 'string' } },
     },
   })
-  @ApiResponse({ status: 401, description: 'Invalid or expired access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Invalid or expired access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description:
@@ -125,7 +145,11 @@ export class VideosController {
     description: 'The owner asked for a video that is not ready',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   async download(
     @Param('publicId') publicId: string,
     @CurrentUser() user: JwtPayload | undefined,

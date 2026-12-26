@@ -118,3 +118,75 @@ Content-Type: {{contentType}}
   "token": "{{resetToken}}",
   "new_password": "new-password123"
 }
+
+
+###
+# ─────────────────────────────────────────────
+# VÍDEOS — faça o login (4) antes
+# ─────────────────────────────────────────────
+
+# Vídeo de até 16 MiB, que cabe em uma única parte. Ajuste o caminho no passo 12
+# e informe abaixo o tamanho exato do arquivo em bytes
+@videoSize = 1048576
+@publicId = {{startUpload.response.body.$.public_id}}
+@partUrl = {{signParts.response.body.$.parts[0].url}}
+
+### 10. Iniciar upload — cria o rascunho e captura o public_id
+# @name startUpload
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "filename": "video.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": {{videoSize}},
+  "title": "Meu primeiro vídeo"
+}
+
+
+### 11. Assinar as URLs das partes (até 100 por chamada)
+# @name signParts
+POST {{baseUrl}}/videos/{{publicId}}/upload/part-urls
+Authorization: Bearer {{accessToken}}
+Content-Type: {{contentType}}
+
+{
+  "part_numbers": [1]
+}
+
+
+### 12. Enviar a parte direto ao MinIO, sem passar pela API
+PUT {{partUrl}}
+
+< ./video.mp4
+
+
+### 13. Consultar as partes recebidas (para retomar um envio interrompido)
+GET {{baseUrl}}/videos/{{publicId}}/upload/parts
+Authorization: Bearer {{accessToken}}
+
+
+### 14. Concluir o upload — inicia o processamento
+POST {{baseUrl}}/videos/{{publicId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+
+
+### 15. Consultar o vídeo — repita até o status ser "ready"
+# Sem o token, só responde quando o vídeo estiver pronto
+GET {{baseUrl}}/videos/{{publicId}}
+Authorization: Bearer {{accessToken}}
+
+
+### 16. Assistir — redireciona para uma URL temporária e pede só o primeiro trecho
+GET {{baseUrl}}/videos/{{publicId}}/stream
+Range: bytes=0-1023
+
+
+### 17. Baixar
+GET {{baseUrl}}/videos/{{publicId}}/download
+
+
+### 18. Cancelar um upload ainda não concluído
+DELETE {{baseUrl}}/videos/{{publicId}}/upload
+Authorization: Bearer {{accessToken}}

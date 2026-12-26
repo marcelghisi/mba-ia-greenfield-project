@@ -50,13 +50,21 @@ export class VideoUploadsController {
     description: 'Validation failed',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description: 'User does not have a channel',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 503,
     description: 'Storage unavailable; no draft is kept',
@@ -87,7 +95,11 @@ export class VideoUploadsController {
     description: 'Validation failed or part number out of range',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description: 'Video not found or owned by another channel',
@@ -98,7 +110,11 @@ export class VideoUploadsController {
     description: 'Video has no upload in progress',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   async signParts(
     @CurrentUser() user: JwtPayload,
     @Param('publicId') publicId: string,
@@ -123,7 +139,11 @@ export class VideoUploadsController {
     description: 'Received parts',
     type: ListPartsResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description: 'Video not found or owned by another channel',
@@ -134,7 +154,11 @@ export class VideoUploadsController {
     description: 'Video has no upload in progress',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 503,
     description: 'Storage unavailable',
@@ -160,7 +184,11 @@ export class VideoUploadsController {
     description: 'Upload accepted for processing',
     type: CompleteUploadResponseDto,
   })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description: 'Video not found or owned by another channel',
@@ -171,7 +199,11 @@ export class VideoUploadsController {
     description: 'Parts are missing, or there is no upload in progress',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 503,
     description: 'Storage unavailable',
@@ -193,7 +225,11 @@ export class VideoUploadsController {
       'Discards the draft and every part already sent. Only possible before the upload is completed.',
   })
   @ApiResponse({ status: 204, description: 'Upload cancelled' })
-  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 401,
+    description: 'Missing or invalid access token',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 404,
     description: 'Video not found or owned by another channel',
@@ -204,7 +240,11 @@ export class VideoUploadsController {
     description: 'Video has no upload in progress',
     schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
   })
-  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
   @ApiResponse({
     status: 503,
     description: 'Storage unavailable',
