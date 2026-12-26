@@ -1,7 +1,7 @@
-import request from 'supertest';
+import type request from 'supertest';
 import type { StartUploadResponseDto } from '../src/videos/dto/start-upload-response.dto';
 import { VideoStatus } from '../src/videos/entities/video.entity';
-import { VideosE2eApp } from './support/videos-e2e-app';
+import { errorOf, VideosE2eApp } from './support/videos-e2e-app';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const VALID_BODY = {
@@ -14,17 +14,12 @@ function bodyOf(res: request.Response): StartUploadResponseDto {
   return res.body as StartUploadResponseDto;
 }
 
-function errorOf(res: request.Response): string {
-  return (res.body as { error: string }).error;
-}
-
 function startUpload(
   target: VideosE2eApp,
   token: string | null,
   body: object = VALID_BODY,
 ): request.Test {
-  const call = request(target.app.getHttpServer()).post('/videos').send(body);
-  return token ? call.set('Authorization', `Bearer ${token}`) : call;
+  return target.call('post', '/videos', token).send(body);
 }
 
 describe('videos-start-upload', () => {

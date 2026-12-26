@@ -15,11 +15,16 @@ import { MailService } from '../../src/mail/mail.service';
 import { MultipartUploadNotFoundError } from '../../src/storage/storage.exceptions';
 import { StorageService } from '../../src/storage/storage.service';
 import { cleanAllTables } from '../../src/test/create-test-data-source';
+import type { StartUploadResponseDto } from '../../src/videos/dto/start-upload-response.dto';
 import { Video } from '../../src/videos/entities/video.entity';
 import { originalVideoObject } from '../../src/videos/video-objects.util';
 import { VIDEOS_QUEUE } from '../../src/videos/videos.constants';
 
 const PASSWORD = 'password123';
+
+export function errorOf(res: request.Response): string {
+  return (res.body as { error: string }).error;
+}
 
 /** The whole API over real PostgreSQL, MinIO and Redis, for the video specs. */
 export class VideosE2eApp {
@@ -120,6 +125,30 @@ export class VideosE2eApp {
       .send({ email, password: PASSWORD })
       .expect(200);
     return (res.body as { access_token: string }).access_token;
+  }
+
+  /** Calls the API, as the owner of the token or, with null, anonymously. */
+  call(
+    method: 'get' | 'post' | 'delete',
+    path: string,
+    token: string | null,
+  ): request.Test {
+    const call = request(this.app.getHttpServer())[method](path);
+    return token ? call.set('Authorization', `Bearer ${token}`) : call;
+  }
+
+  async startUpload(
+    token: string,
+    sizeBytes: number,
+  ): Promise<StartUploadResponseDto> {
+    const res = await this.call('post', '/videos', token)
+      .send({
+        filename: 'ferias.mp4',
+        content_type: 'video/mp4',
+        size_bytes: sizeBytes,
+      })
+      .expect(201);
+    return res.body as StartUploadResponseDto;
   }
 
   private async abortOpenUploads(): Promise<void> {

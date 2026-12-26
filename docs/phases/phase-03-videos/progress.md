@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 7/18 completed
+**SIs:** 8/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -64,9 +64,12 @@
   - Todas as exceções do Error Catalog foram criadas; cinco ainda não têm uso até os próximos passos.
 
 ### SI-03.8 — Assinar e consultar partes do upload
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 217/217 e E2E 66/66, incluindo os 7 cenários de videos-upload-parts.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - A URL assinada não limita o tamanho da parte enviada; o tamanho total é conferido na conclusão (SI-03.9).
+  - Um rascunho sem `upload_id` também responde `UPLOAD_NOT_IN_PROGRESS`.
+  - `videos-start-upload.e2e-spec.ts` passou a usar os auxiliares comuns de `test/support/videos-e2e-app.ts`; os cenários não mudaram.
 
 ### SI-03.9 — Concluir upload e disparar o processamento
 - **Status:** pending

@@ -5,16 +5,31 @@ import type { Repository } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors.util';
 import appConfig from '../config/app.config';
+import { MultipartUploadNotFoundError } from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
+import type { UploadedPart } from '../storage/storage.types';
+import type { ListPartsResponseDto } from './dto/list-parts-response.dto';
+import type { SignPartsResponseDto } from './dto/sign-parts-response.dto';
 import type { StartUploadResponseDto } from './dto/start-upload-response.dto';
 import type { StartUploadDto } from './dto/start-upload.dto';
-import { Video } from './entities/video.entity';
+import { Video, VideoStatus } from './entities/video.entity';
 import { generatePublicId } from './public-id.util';
 import { originalVideoObject } from './video-objects.util';
-import { UPLOAD_LIFETIME_MS, UPLOAD_PART_SIZE_BYTES } from './videos.constants';
-import { ChannelNotFoundException } from './videos.exceptions';
+import {
+  PART_URL_LIFETIME_SECONDS,
+  UPLOAD_LIFETIME_MS,
+  UPLOAD_PART_SIZE_BYTES,
+} from './videos.constants';
+import {
+  ChannelNotFoundException,
+  InvalidPartNumberException,
+  UploadNotInProgressException,
+  VideoNotFoundException,
+} from './videos.exceptions';
 
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
+
+type VideoInUpload = Video & { upload_id: string };
 
 @Injectable()
 export class VideoUploadService {
@@ -54,11 +69,100 @@ export class VideoUploadService {
       title: video.title,
       status: video.status,
       part_size_bytes: UPLOAD_PART_SIZE_BYTES,
-      part_count: Math.ceil(video.size_bytes / UPLOAD_PART_SIZE_BYTES),
+      part_count: this.countParts(video),
       upload_expires_at: new Date(
         video.created_at.getTime() + UPLOAD_LIFETIME_MS,
       ),
     };
+  }
+
+  async signParts(
+    userId: string,
+    publicId: string,
+    partNumbers: number[],
+  ): Promise<SignPartsResponseDto> {
+    const video = await this.findOwnUploadInProgress(userId, publicId);
+    const partCount = this.countParts(video);
+    if (partNumbers.some((partNumber) => partNumber > partCount)) {
+      throw new InvalidPartNumberException();
+    }
+
+    const parts = await Promise.all(
+      partNumbers.map(async (partNumber) => ({
+        part_number: partNumber,
+        url: await this.storageService.getPartUploadUrl(
+          originalVideoObject(video.id),
+          video.upload_id,
+          partNumber,
+          PART_URL_LIFETIME_SECONDS,
+        ),
+      })),
+    );
+    return { parts, expires_in: PART_URL_LIFETIME_SECONDS };
+  }
+
+  async listParts(
+    userId: string,
+    publicId: string,
+  ): Promise<ListPartsResponseDto> {
+    const video = await this.findOwnUploadInProgress(userId, publicId);
+    const parts = await this.readUploadedParts(video);
+
+    return {
+      part_size_bytes: UPLOAD_PART_SIZE_BYTES,
+      part_count: this.countParts(video),
+      uploaded_parts: parts.map(({ partNumber, sizeBytes }) => ({
+        part_number: partNumber,
+        size_bytes: sizeBytes,
+      })),
+    };
+  }
+
+  private async findOwnUploadInProgress(
+    userId: string,
+    publicId: string,
+  ): Promise<VideoInUpload> {
+    const video = await this.findOwnVideo(userId, publicId);
+    if (video.status !== VideoStatus.DRAFT || !video.upload_id) {
+      throw new UploadNotInProgressException();
+    }
+    return video as VideoInUpload;
+  }
+
+  // invariant: someone else's video answers exactly like a missing one, so the
+  // response never reveals that it exists.
+  private async findOwnVideo(userId: string, publicId: string): Promise<Video> {
+    const video = await this.videoRepository
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .innerJoin('video.channel', 'channel')
+      .where('video.public_id = :publicId', { publicId })
+      .andWhere('channel.user_id = :userId', { userId })
+      .getOne();
+    if (!video) {
+      throw new VideoNotFoundException();
+    }
+    return video;
+  }
+
+  private async readUploadedParts(
+    video: VideoInUpload,
+  ): Promise<UploadedPart[]> {
+    try {
+      return await this.storageService.listParts(
+        originalVideoObject(video.id),
+        video.upload_id,
+      );
+    } catch (error) {
+      if (error instanceof MultipartUploadNotFoundError) {
+        throw new UploadNotInProgressException();
+      }
+      throw error;
+    }
+  }
+
+  private countParts(video: Video): number {
+    return Math.ceil(video.size_bytes / UPLOAD_PART_SIZE_BYTES);
   }
 
   private async createDraft(

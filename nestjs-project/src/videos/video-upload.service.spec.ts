@@ -3,11 +3,19 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { QueryFailedError } from 'typeorm';
 import { ChannelsService } from '../channels/channels.service';
 import appConfig from '../config/app.config';
-import { StorageUnavailableException } from '../storage/storage.exceptions';
+import {
+  MultipartUploadNotFoundError,
+  StorageUnavailableException,
+} from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
 import { VideoUploadService } from './video-upload.service';
-import { ChannelNotFoundException } from './videos.exceptions';
+import {
+  ChannelNotFoundException,
+  InvalidPartNumberException,
+  UploadNotInProgressException,
+  VideoNotFoundException,
+} from './videos.exceptions';
 
 const DTO = {
   filename: 'minhas.ferias.mp4',
@@ -28,9 +36,14 @@ describe('VideoUploadService', () => {
     save: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
+    createQueryBuilder: jest.fn(),
   };
   const channels = { findByUserId: jest.fn() };
-  const storage = { createMultipartUpload: jest.fn() };
+  const storage = {
+    createMultipartUpload: jest.fn(),
+    getPartUploadUrl: jest.fn(),
+    listParts: jest.fn(),
+  };
   let service: VideoUploadService;
 
   beforeEach(async () => {
@@ -120,5 +133,75 @@ describe('VideoUploadService', () => {
       ChannelNotFoundException,
     );
     expect(repository.save).not.toHaveBeenCalled();
+  });
+
+  function givenOwnVideo(video: Partial<Video> | null): void {
+    const query = {
+      addSelect: jest.fn().mockReturnThis(),
+      innerJoin: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      andWhere: jest.fn().mockReturnThis(),
+      getOne: jest.fn().mockResolvedValue(video),
+    };
+    repository.createQueryBuilder.mockReturnValue(query);
+  }
+
+  const TWO_PART_DRAFT: Partial<Video> = {
+    id: 'video-1',
+    status: VideoStatus.DRAFT,
+    upload_id: 'upload-1',
+    size_bytes: 16_777_217,
+  };
+
+  describe.each([
+    ['signParts', () => service.signParts('user-1', 'public-1', [1])],
+    ['listParts', () => service.listParts('user-1', 'public-1')],
+  ])('%s', (_name, act) => {
+    it('should answer not found when the user owns no such video', async () => {
+      givenOwnVideo(null);
+
+      await expect(act()).rejects.toBeInstanceOf(VideoNotFoundException);
+    });
+
+    it.each([VideoStatus.PROCESSING, VideoStatus.READY, VideoStatus.FAILED])(
+      'should reject a %s video',
+      async (status) => {
+        givenOwnVideo({ ...TWO_PART_DRAFT, status });
+
+        await expect(act()).rejects.toBeInstanceOf(
+          UploadNotInProgressException,
+        );
+      },
+    );
+
+    it('should reject a draft whose upload was never opened', async () => {
+      givenOwnVideo({ ...TWO_PART_DRAFT, upload_id: null });
+
+      await expect(act()).rejects.toBeInstanceOf(UploadNotInProgressException);
+    });
+  });
+
+  it('should sign up to the last part and refuse the next one', async () => {
+    givenOwnVideo(TWO_PART_DRAFT);
+    storage.getPartUploadUrl.mockResolvedValue('http://signed.test');
+
+    await expect(service.signParts('user-1', 'public-1', [2])).resolves.toEqual(
+      {
+        parts: [{ part_number: 2, url: 'http://signed.test' }],
+        expires_in: 3600,
+      },
+    );
+    await expect(
+      service.signParts('user-1', 'public-1', [2, 3]),
+    ).rejects.toBeInstanceOf(InvalidPartNumberException);
+  });
+
+  it('should treat an upload the storage no longer has as not in progress', async () => {
+    givenOwnVideo(TWO_PART_DRAFT);
+    storage.listParts.mockRejectedValue(new MultipartUploadNotFoundError());
+
+    await expect(
+      service.listParts('user-1', 'public-1'),
+    ).rejects.toBeInstanceOf(UploadNotInProgressException);
   });
 });

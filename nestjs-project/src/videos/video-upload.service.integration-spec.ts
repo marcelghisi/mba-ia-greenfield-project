@@ -86,4 +86,48 @@ describe('VideoUploadService (integration)', () => {
     );
     await storage.abortMultipartUpload(object, video.upload_id!);
   });
+
+  it('should tell which parts are missing after an interruption', async () => {
+    const PART_SIZE = 16 * 1024 ** 2;
+    const { public_id } = await service.start(channel.user_id, {
+      filename: 'ferias.mp4',
+      content_type: 'video/mp4',
+      size_bytes: PART_SIZE + 10,
+    });
+    const send = async (partNumber: number, size: number): Promise<void> => {
+      const { parts } = await service.signParts(channel.user_id, public_id, [
+        partNumber,
+      ]);
+      const response = await fetch(parts[0].url, {
+        method: 'PUT',
+        body: new Uint8Array(size),
+      });
+      expect(response.status).toBe(200);
+    };
+
+    await send(2, 10);
+    const interrupted = await service.listParts(channel.user_id, public_id);
+    expect(interrupted).toEqual({
+      part_size_bytes: PART_SIZE,
+      part_count: 2,
+      uploaded_parts: [{ part_number: 2, size_bytes: 10 }],
+    });
+
+    await send(1, PART_SIZE);
+    const resumed = await service.listParts(channel.user_id, public_id);
+    expect(resumed.uploaded_parts).toEqual([
+      { part_number: 1, size_bytes: PART_SIZE },
+      { part_number: 2, size_bytes: 10 },
+    ]);
+
+    const video = await dataSource
+      .getRepository(Video)
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .getOneOrFail();
+    await storage.abortMultipartUpload(
+      originalVideoObject(video.id),
+      video.upload_id!,
+    );
+  });
 });
