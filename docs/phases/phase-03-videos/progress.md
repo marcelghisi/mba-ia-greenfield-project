@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 15/18 completed
+**SIs:** 16/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -137,9 +137,12 @@
   - Os testes e o worker compartilham o banco. Isso não afeta a fila, que tem prefixo próprio, mas a reconciliação de SI-03.16 vai ler a mesma tabela.
 
 ### SI-03.16 — Reconciliar vídeos parados e limpar uploads abandonados
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 336/336 e E2E 88/88; `tsc --noEmit` e lint sem erros. No container real: um vídeo travado foi reprocessado, um rascunho de 25 horas foi removido, e há 2 agendamentos após reiniciar
+- **Observations:**
+  - A rotina que remove rascunhos saiu de `VideoUploadService` para `VideoDraftsService`, usada pelo cancelamento e pela limpeza. Assim o worker não carrega canais nem configurações da API.
+  - Um vídeo que espera em uma fila longa por mais de 15 minutos não é alterado: quem decide é a situação do job, não só o tempo.
+  - Os testes usam o mesmo banco do worker. Rodar a suíte com o `video-worker` parado, para ele não mexer nos vídeos dos testes. Um banco só para testes fica como tarefa separada.
 
 ### SI-03.17 — Verificar o fluxo completo e o arquivo de 10GB
 - **Status:** pending

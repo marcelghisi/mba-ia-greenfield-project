@@ -11,6 +11,7 @@ import storageConfig from './config/storage.config';
 import { DatabaseModule } from './database/database.module';
 import { StorageModule } from './storage/storage.module';
 import { User } from './users/entities/user.entity';
+import { VideoMaintenanceModule } from './videos/maintenance/video-maintenance.module';
 import { VideoProcessingModule } from './videos/processing/video-processing.module';
 
 /** Root of the worker process: consumes the queues and answers no request. */
@@ -28,6 +29,7 @@ import { VideoProcessingModule } from './videos/processing/video-processing.modu
     TypeOrmModule.forFeature([User, Channel, RefreshToken, VerificationToken]),
     StorageModule,
     VideoProcessingModule,
+    VideoMaintenanceModule,
   ],
 })
 export class WorkerModule {}

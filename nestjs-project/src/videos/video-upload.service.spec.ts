@@ -10,6 +10,7 @@ import {
 } from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
 import { Video, VideoStatus } from './entities/video.entity';
+import { VideoDraftsService } from './video-drafts.service';
 import { VideoQueueService } from './video-queue.service';
 import { VideoUploadService } from './video-upload.service';
 import {
@@ -73,6 +74,7 @@ describe('VideoUploadService', () => {
         { provide: ChannelsService, useValue: channels },
         { provide: StorageService, useValue: storage },
         { provide: VideoQueueService, useValue: queue },
+        { provide: VideoDraftsService, useValue: { discard: jest.fn() } },
         { provide: appConfig.KEY, useValue: { url: 'http://app.test' } },
       ],
     }).compile();

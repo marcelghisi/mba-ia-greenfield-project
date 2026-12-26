@@ -23,5 +23,6 @@ import { VideoProcessor } from './video.processor';
     BullModule.registerQueue({ name: VIDEOS_QUEUE }),
   ],
   providers: [VideoProcessingService, VideoProcessor],
+  exports: [VideoProcessingService],
 })
 export class VideoProcessingModule {}
