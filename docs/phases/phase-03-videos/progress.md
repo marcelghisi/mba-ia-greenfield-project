@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 13/18 completed
+**SIs:** 14/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -117,9 +117,13 @@
   - Os testes leem de um servidor HTTP local; a leitura pelo MinIO será coberta em SI-03.14.
 
 ### SI-03.14 — Processar vídeo em segundo plano
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 324/324 e E2E 88/88; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - O erro permanente é gravado no banco antes de o job falhar, para o motivo não se perder se o worker cair em seguida.
+  - A falha definitiva é reconhecida pelo `finishedOn` do job, que cobre erro permanente, tentativas esgotadas e job travado.
+  - Se o banco estiver fora ao marcar `failed`, o vídeo fica em `processing` até a reconciliação de SI-03.16.
+  - Os testes de repetição usam espera de 20ms; os 10s reais são conferidos em `VideoQueueService`. O job travado é simulado com a marca que o BullMQ grava, sem derrubar um worker de verdade; isso fica para SI-03.15.
 
 ### SI-03.15 — Subir o worker em container próprio
 - **Status:** pending
