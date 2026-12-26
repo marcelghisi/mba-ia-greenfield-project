@@ -7,7 +7,7 @@ import { isPgUniqueViolationOnColumn } from '../common/database/pg-errors.util';
 import appConfig from '../config/app.config';
 import { MultipartUploadNotFoundError } from '../storage/storage.exceptions';
 import { StorageService } from '../storage/storage.service';
-import type { UploadedPart } from '../storage/storage.types';
+import type { StorageObject, UploadedPart } from '../storage/storage.types';
 import type { CompleteUploadResponseDto } from './dto/complete-upload-response.dto';
 import type { ListPartsResponseDto } from './dto/list-parts-response.dto';
 import type { SignPartsResponseDto } from './dto/sign-parts-response.dto';
@@ -152,6 +152,54 @@ export class VideoUploadService {
 
     await this.publishOrLeaveToReconciliation(video.id);
     return { public_id: publicId, status: VideoStatus.PROCESSING };
+  }
+
+  async abort(userId: string, publicId: string): Promise<void> {
+    const video = await this.findOwnVideo(userId, publicId);
+    const discarded = await this.discardDraft(video.id);
+    if (!discarded) {
+      // why: tells a video that left draft (409) from one already removed (404).
+      await this.findOwnVideo(userId, publicId);
+      throw new UploadNotInProgressException();
+    }
+  }
+
+  /** Removes a draft and its files; returns false if it is no longer a draft. */
+  async discardDraft(videoId: string): Promise<boolean> {
+    return this.videoRepository.manager.transaction(async (manager) => {
+      // invariant: the lock holds back the status change made by complete(),
+      // so a video never reaches processing after its file was erased here.
+      const video = await manager
+        .createQueryBuilder(Video, 'video')
+        .addSelect('video.upload_id')
+        .setLock('pessimistic_write')
+        .where('video.id = :videoId', { videoId })
+        .andWhere('video.status = :status', { status: VideoStatus.DRAFT })
+        .getOne();
+      if (!video) {
+        return false;
+      }
+
+      const object = originalVideoObject(video.id);
+      if (video.upload_id) {
+        await this.abortMultipart(object, video.upload_id);
+      }
+      await this.storageService.deleteObject(object);
+      await manager.delete(Video, video.id);
+      return true;
+    });
+  }
+
+  private async abortMultipart(
+    object: StorageObject,
+    uploadId: string,
+  ): Promise<void> {
+    try {
+      await this.storageService.abortMultipartUpload(object, uploadId);
+    } catch (error) {
+      // why: an upload that is already gone is the wanted result.
+      if (!(error instanceof MultipartUploadNotFoundError)) throw error;
+    }
   }
 
   private async assembleOriginal(video: VideoInUpload): Promise<void> {

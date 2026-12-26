@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 9/18 completed
+**SIs:** 10/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -80,9 +80,13 @@
   - Vídeo que perdeu a mensagem só volta à fila com a reconciliação, que chega com o worker de manutenção.
 
 ### SI-03.10 — Cancelar upload
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 230/230 e E2E 77/77, incluindo os 4 cenários de videos-cancel-upload.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - A trava da linha foi provada por remoção: sem ela, os dois testes de corrida falham. A primeira versão do teste passava mesmo sem a trava e foi reforçada.
+  - Se o cancelamento vence a corrida, a conclusão responde 404 ou 409; se perde, o cancelamento responde 409.
+  - Se o storage falhar no meio do cancelamento, o rascunho permanece e a chamada pode ser repetida.
+  - `discardDraft(videoId)` é a rotina que a limpeza de SI-03.16 vai reutilizar.
 
 ### SI-03.11 — Consultar vídeo com regra de acesso única
 - **Status:** pending

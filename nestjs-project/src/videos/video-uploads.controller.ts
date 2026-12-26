@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -181,5 +182,38 @@ export class VideoUploadsController {
     @Param('publicId') publicId: string,
   ): Promise<CompleteUploadResponseDto> {
     return this.videoUploadService.complete(user.sub, publicId);
+  }
+
+  @Delete(':publicId/upload')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @VideoThrottle(60)
+  @ApiOperation({
+    summary: 'Cancel the upload',
+    description:
+      'Discards the draft and every part already sent. Only possible before the upload is completed.',
+  })
+  @ApiResponse({ status: 204, description: 'Upload cancelled' })
+  @ApiResponse({ status: 401, description: 'Missing or invalid access token' })
+  @ApiResponse({
+    status: 404,
+    description: 'Video not found or owned by another channel',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'Video has no upload in progress',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  @ApiResponse({ status: 429, description: 'Too many requests' })
+  @ApiResponse({
+    status: 503,
+    description: 'Storage unavailable',
+    schema: { $ref: getSchemaPath(ApiErrorEnvelope) },
+  })
+  async abort(
+    @CurrentUser() user: JwtPayload,
+    @Param('publicId') publicId: string,
+  ): Promise<void> {
+    return this.videoUploadService.abort(user.sub, publicId);
   }
 }
