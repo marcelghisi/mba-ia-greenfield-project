@@ -1,0 +1,143 @@
+import { getQueueToken } from '@nestjs/bullmq';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import type { ConfigType } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { ThrottlerStorage, ThrottlerStorageService } from '@nestjs/throttler';
+import type { Queue } from 'bullmq';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { DataSource, Repository } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { DomainExceptionFilter } from '../../src/common/filters/domain-exception.filter';
+import { ValidationExceptionFilter } from '../../src/common/filters/validation-exception.filter';
+import storageConfig from '../../src/config/storage.config';
+import { MailService } from '../../src/mail/mail.service';
+import { MultipartUploadNotFoundError } from '../../src/storage/storage.exceptions';
+import { StorageService } from '../../src/storage/storage.service';
+import { cleanAllTables } from '../../src/test/create-test-data-source';
+import { Video } from '../../src/videos/entities/video.entity';
+import { originalVideoObject } from '../../src/videos/video-objects.util';
+import { VIDEOS_QUEUE } from '../../src/videos/videos.constants';
+
+const PASSWORD = 'password123';
+
+/** The whole API over real PostgreSQL, MinIO and Redis, for the video specs. */
+export class VideosE2eApp {
+  private constructor(
+    readonly app: INestApplication<App>,
+    readonly dataSource: DataSource,
+    readonly storage: StorageService,
+    readonly queue: Queue,
+    private readonly throttlerStorage: ThrottlerStorageService,
+  ) {}
+
+  static async create(
+    storageOverrides: Partial<ConfigType<typeof storageConfig>> = {},
+  ): Promise<VideosE2eApp> {
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(storageConfig.KEY)
+      .useValue({ ...storageConfig(), ...storageOverrides })
+      .compile();
+    const app = module.createNestApplication<INestApplication<App>>();
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+      }),
+    );
+    app.useGlobalFilters(
+      new DomainExceptionFilter(),
+      new ValidationExceptionFilter(),
+    );
+    await app.init();
+
+    const queue = module.get<Queue>(getQueueToken(VIDEOS_QUEUE), {
+      strict: false,
+    });
+    // hazard: reset() erases this queue, so it must never be the real one.
+    if (queue.opts.prefix !== 'test') {
+      throw new Error('E2E tests must run with the test queue prefix');
+    }
+    return new VideosE2eApp(
+      app,
+      module.get(DataSource),
+      module.get(StorageService, { strict: false }),
+      queue,
+      module.get<ThrottlerStorageService>(ThrottlerStorage),
+    );
+  }
+
+  get videos(): Repository<Video> {
+    return this.dataSource.getRepository(Video);
+  }
+
+  /** Reads a video by public_id, including its hidden upload_id. */
+  async findVideo(publicId: string): Promise<Video | null> {
+    return this.videos
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .where({ public_id: publicId })
+      .getOne();
+  }
+
+  async reset(): Promise<void> {
+    await this.abortOpenUploads();
+    await cleanAllTables(this.dataSource);
+    await this.queue.obliterate({ force: true });
+    this.throttlerStorage.storage.clear();
+  }
+
+  async close(): Promise<void> {
+    await this.reset();
+    await this.app.close();
+  }
+
+  /** Registers, confirms and logs in through the API; returns the token. */
+  async login(email: string): Promise<string> {
+    const server = this.app.getHttpServer();
+    let token = '';
+    const mail = jest
+      .spyOn(
+        this.app.get(MailService, { strict: false }),
+        'sendConfirmationEmail',
+      )
+      .mockImplementationOnce((_email, _name, sentToken) => {
+        token = sentToken;
+        return Promise.resolve();
+      });
+    await request(server)
+      .post('/auth/register')
+      .send({ email, password: PASSWORD })
+      .expect(201);
+    mail.mockRestore();
+    await request(server)
+      .get('/auth/confirm-email')
+      .query({ token })
+      .expect(204);
+    const res = await request(server)
+      .post('/auth/login')
+      .send({ email, password: PASSWORD })
+      .expect(200);
+    return (res.body as { access_token: string }).access_token;
+  }
+
+  private async abortOpenUploads(): Promise<void> {
+    const open = await this.videos
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .where('video.upload_id IS NOT NULL')
+      .getMany();
+    for (const { id, upload_id } of open) {
+      try {
+        await this.storage.abortMultipartUpload(
+          originalVideoObject(id),
+          upload_id!,
+        );
+      } catch (error) {
+        // why: the scenario itself may already have ended the upload.
+        if (!(error instanceof MultipartUploadNotFoundError)) throw error;
+      }
+    }
+  }
+}

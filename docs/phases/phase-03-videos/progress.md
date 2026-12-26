@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 6/18 completed
+**SIs:** 7/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -55,9 +55,13 @@
   - Requisição com token inválido recebe 401 antes do `ThrottlerGuard` e não conta no limite. Já era assim nas rotas protegidas da Fase 02.
 
 ### SI-03.7 — Iniciar upload com pré-cadastro do rascunho
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 204/204 e E2E 59/59, incluindo os 7 cenários de videos-start-upload.e2e-spec.ts; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - Fora dos testes, `POST /videos` só funciona depois que os buckets existirem; pelo plano, quem os cria é o worker, ao iniciar (SI-03.13).
+  - A verificação de violação de unicidade saiu de `ChannelsService` para `src/common/database/pg-errors.util.ts`, para ser usada também na colisão de `public_id`.
+  - `test/support/videos-e2e-app.ts` reúne a preparação dos testes E2E de vídeo e será usado pelos próximos roteiros.
+  - Todas as exceções do Error Catalog foram criadas; cinco ainda não têm uso até os próximos passos.
 
 ### SI-03.8 — Assinar e consultar partes do upload
 - **Status:** pending

@@ -4,3 +4,8 @@ export const VIDEOS_MAINTENANCE_QUEUE = 'videos-maintenance';
 export const PROCESS_VIDEO_JOB = 'process-video';
 export const RECONCILE_VIDEOS_JOB = 'reconcile-videos';
 export const CLEANUP_ABANDONED_UPLOADS_JOB = 'cleanup-abandoned-uploads';
+
+export const ACCEPTED_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
+export const MAX_VIDEO_SIZE_BYTES = 10 * 1024 ** 3;
+export const UPLOAD_PART_SIZE_BYTES = 16 * 1024 ** 2;
+export const UPLOAD_LIFETIME_MS = 24 * 60 * 60 * 1000;

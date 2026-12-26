@@ -1,0 +1,89 @@
+import { ConfigModule } from '@nestjs/config';
+import { Test, type TestingModule } from '@nestjs/testing';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
+import { RefreshToken } from '../auth/entities/refresh-token.entity';
+import { VerificationToken } from '../auth/entities/verification-token.entity';
+import { Channel } from '../channels/entities/channel.entity';
+import appConfig from '../config/app.config';
+import queueConfig from '../config/queue.config';
+import storageConfig from '../config/storage.config';
+import { StorageService } from '../storage/storage.service';
+import {
+  cleanAllTables,
+  createTestDataSource,
+} from '../test/create-test-data-source';
+import { User } from '../users/entities/user.entity';
+import { Video, VideoStatus } from './entities/video.entity';
+import { originalVideoObject } from './video-objects.util';
+import { VideoUploadService } from './video-upload.service';
+import { VideosModule } from './videos.module';
+
+const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken, Video];
+
+describe('VideoUploadService (integration)', () => {
+  let module: TestingModule;
+  let service: VideoUploadService;
+  let storage: StorageService;
+  let dataSource: DataSource;
+  let channel: Channel;
+
+  beforeAll(async () => {
+    module = await Test.createTestingModule({
+      imports: [
+        ConfigModule.forRoot({
+          isGlobal: true,
+          load: [appConfig, queueConfig, storageConfig],
+        }),
+        TypeOrmModule.forRoot(createTestDataSource(ALL_ENTITIES).options),
+        VideosModule,
+      ],
+    }).compile();
+    service = module.get(VideoUploadService);
+    storage = module.get(StorageService, { strict: false });
+    dataSource = module.get(DataSource);
+    await storage.ensureBuckets();
+  });
+
+  beforeEach(async () => {
+    await cleanAllTables(dataSource);
+    const user = await dataSource
+      .getRepository(User)
+      .save({ email: 'owner@example.com', password: 'hash' });
+    channel = await dataSource
+      .getRepository(Channel)
+      .save({ name: 'owner', nickname: 'owner', user_id: user.id });
+  });
+
+  afterAll(async () => {
+    await cleanAllTables(dataSource);
+    await module.close();
+  });
+
+  it('should save a draft whose upload_id is open in the storage', async () => {
+    const result = await service.start(channel.user_id, {
+      filename: 'ferias.mp4',
+      content_type: 'video/mp4',
+      size_bytes: 1024,
+    });
+
+    const video = await dataSource
+      .getRepository(Video)
+      .createQueryBuilder('video')
+      .addSelect('video.upload_id')
+      .where({ public_id: result.public_id })
+      .getOneOrFail();
+    expect(video).toMatchObject({
+      channel_id: channel.id,
+      status: VideoStatus.DRAFT,
+      original_filename: 'ferias.mp4',
+      content_type: 'video/mp4',
+      size_bytes: 1024,
+    });
+    const object = originalVideoObject(video.id);
+    await expect(storage.listParts(object, video.upload_id!)).resolves.toEqual(
+      [],
+    );
+    await storage.abortMultipartUpload(object, video.upload_id!);
+  });
+});
