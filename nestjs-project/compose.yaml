@@ -17,6 +17,27 @@ services:
       minio:
         condition: service_started
 
+  # Processes videos apart from the API, so FFmpeg does not slow down requests.
+  video-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: npm run start:worker:dev
+    # why: in a fresh clone it keeps trying until npm install has run.
+    restart: unless-stopped
+    # why: time to finish the current video; past it, the queue delivers the
+    # video again to the next worker.
+    stop_grace_period: 1m
+    volumes:
+      - .:/home/node/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+
   db:
     image: postgres:17
     ports:

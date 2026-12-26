@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 14/18 completed
+**SIs:** 15/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -126,9 +126,15 @@
   - Os testes de repetição usam espera de 20ms; os 10s reais são conferidos em `VideoQueueService`. O job travado é simulado com a marca que o BullMQ grava, sem derrubar um worker de verdade; isso fica para SI-03.15.
 
 ### SI-03.15 — Subir o worker em container próprio
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 326/326 com o worker ligado e E2E 88/88 com ele parado; `tsc --noEmit` e lint sem erros. No container real: vídeo processado, recuperado após morte forçada (SIGKILL) e concluído durante um encerramento normal
+- **Observations:**
+  - Os scripts do worker usam `exec`: sem ele, o `npm` encerrava o `sh` e o Node morria no meio do vídeo. O `compose.yaml` ganhou `stop_grace_period: 1m`, que não estava no plano, porque o Docker matava o worker antes de ele terminar.
+  - O container do worker sai com código 1 no encerramento normal. É o `npm` repassando o sinal; o vídeo termina antes.
+  - A conexão com o banco foi extraída de `AppModule` para `DatabaseModule`, usada também pelo worker.
+  - Em um clone sem `npm install`, o comando sai com erro 127 e `restart: unless-stopped` tenta de novo. O fluxo completo de um clone novo não foi executado.
+  - O worker não recarrega sozinho quando o código muda: usar `docker compose restart video-worker`.
+  - Os testes e o worker compartilham o banco. Isso não afeta a fila, que tem prefixo próprio, mas a reconciliação de SI-03.16 vai ler a mesma tabela.
 
 ### SI-03.16 — Reconciliar vídeos parados e limpar uploads abandonados
 - **Status:** pending
