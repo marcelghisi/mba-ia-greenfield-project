@@ -200,7 +200,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 **Description:** Cria o vídeo como rascunho, com URL única, no momento em que o upload começa.
 
 **Route:** POST /videos
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-start-upload.plan.md`
 **Authorization:** usuário autenticado, no próprio canal
 
 **Technical actions:**
@@ -229,6 +229,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 - `POST /videos` sem `title` grava o nome do arquivo sem a extensão
 - `POST /videos` sem token retorna 401 e não cria rascunho
 - Com o storage fora do ar, `POST /videos` retorna 503 com `STORAGE_UNAVAILABLE` e nenhum rascunho permanece
+- A 61ª chamada a `POST /videos` do mesmo usuário em um minuto retorna 429, e outro usuário no mesmo IP continua sendo atendido
 
 ---
 
@@ -238,7 +239,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 
 **Route:** POST /videos/:publicId/upload/part-urls
 **Route:** GET /videos/:publicId/upload/parts
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-upload-parts.plan.md`
 **Authorization:** só o dono
 
 **Technical actions:**
@@ -274,7 +275,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 **Description:** Confere o que chegou ao storage, muda o vídeo para `processing` e publica o job.
 
 **Route:** POST /videos/:publicId/upload/complete
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-complete-upload.plan.md`
 **Authorization:** só o dono
 
 **Technical actions:**
@@ -310,7 +311,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 **Description:** Permite ao dono desistir do envio e libera na hora o espaço usado.
 
 **Route:** DELETE /videos/:publicId/upload
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-cancel-upload.plan.md`
 **Authorization:** só o dono
 
 **Technical actions:**
@@ -340,7 +341,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 **Description:** Expõe os dados e o status do vídeo e cria o ponto único que decide quem pode vê-lo.
 
 **Route:** GET /videos/:publicId
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-get.plan.md`
 **Authorization:** pública, com autenticação opcional
 
 **Technical actions:**
@@ -375,7 +376,7 @@ Entregar o backend de vídeos: upload retomável de até 10GB direto ao storage 
 
 **Route:** GET /videos/:publicId/stream
 **Route:** GET /videos/:publicId/download
-**Test Specs:** _pending /plan-test-specs_
+**Test Specs:** see `nestjs-project/specs/videos-playback.plan.md`
 **Authorization:** pública, com autenticação opcional
 
 **Technical actions:**
