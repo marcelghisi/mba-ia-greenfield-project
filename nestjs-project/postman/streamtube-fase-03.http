@@ -1,0 +1,384 @@
+# StreamTube — Fase 03 (Vídeos)
+#
+# Escolha o environment "dev" e execute as requisições em ordem, ou use Run All.
+# Token, ID do vídeo e URL do envio passam sozinhos de uma para a outra.
+# Não crie accessToken, publicId, partUrl ou draftId no environment: ele vence
+# os valores que os scripts preenchem.
+#
+# Para usar outro vídeo MP4 ou WebM de até 16 MiB, troque o arquivo no passo 2.3
+# e o videoSize no environment pelo tamanho exato em bytes.
+
+# ─────────────────────────────────────────────
+# 1. CONTA — se o usuário já existe, vá direto ao 1.5
+# ─────────────────────────────────────────────
+
+### 1.1 Cadastrar o usuário do environment
+# 201: criado. 409: já existe, siga para o 1.5.
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+> {%
+  client.test('Status 201 ou 409', () => {
+    client.assert([201, 409].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 1.2 Achar o e-mail de confirmação
+< {%
+  await sleep(1000);
+%}
+GET {{mailUrl}}/api/v1/messages
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  const email = request.environment.get('email');
+  const message = response.body.messages.find((m) => m.To.some((to) => to.Address === email));
+  if (message) client.global.set('messageId', message.ID);
+  client.test('E-mail encontrado', () => {
+    client.assert(message !== undefined, 'E-mail encontrado: falhou');
+  });
+%}
+
+### 1.3 Ler o token do e-mail
+GET {{mailUrl}}/api/v1/message/{{messageId}}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  const found = /token=([\w.-]+)/.exec(response.body.HTML);
+  if (found) client.global.set('confirmationToken', found[1]);
+  client.test('Token encontrado', () => {
+    client.assert(found !== null, 'Token encontrado: falhou');
+  });
+%}
+
+### 1.4 Confirmar e-mail
+# 204: confirmado. 401: token já usado, ou seja, a conta já estava confirmada.
+GET {{baseUrl}}/auth/confirm-email?token={{confirmationToken}}
+
+> {%
+  client.test('Status 204 ou 401', () => {
+    client.assert([204, 401].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 1.5 Entrar
+# O token vale 15 minutos. Se receber 401 depois, execute de novo.
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  if (response.status === 200) client.global.set('accessToken', response.body.access_token);
+%}
+
+# ─────────────────────────────────────────────
+# 2. ENVIAR VÍDEO
+# ─────────────────────────────────────────────
+
+### 2.1 Iniciar upload
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "filename": "video-teste.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": {{videoSize}},
+  "title": "Vídeo de teste"
+}
+
+> {%
+  client.test('Status 201', () => {
+    client.assert([201].includes(response.status), `Recebido ${response.status}`);
+  });
+  if (response.status === 201) client.global.set('publicId', response.body.public_id);
+%}
+
+### 2.2 Pedir a URL da parte
+POST {{baseUrl}}/videos/{{publicId}}/upload/part-urls
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "part_numbers": [1]
+}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  if (response.status === 200) client.global.set('partUrl', response.body.parts[0].url);
+%}
+
+### 2.3 Enviar o arquivo ao MinIO
+# Vai direto ao MinIO, sem passar pela API. A URL já vem assinada: não recodificar.
+# @no-auto-encoding
+PUT {{partUrl}}
+Content-Type: video/mp4
+
+< ./video-teste.mp4
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 2.4 Ver as partes recebidas
+# Usado para retomar um envio interrompido.
+GET {{baseUrl}}/videos/{{publicId}}/upload/parts
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Parte 1 recebida', () => {
+    client.assert(response.body.uploaded_parts.some((p) => p.part_number === 1), 'Parte 1 recebida: falhou');
+  });
+%}
+
+### 2.5 Concluir upload
+POST {{baseUrl}}/videos/{{publicId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 202', () => {
+    client.assert([202].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 2.6 Consultar o vídeo pronto
+# Espera 3 segundos pelo worker. Se ainda estiver "processing", execute de novo.
+< {%
+  await sleep(3000);
+%}
+GET {{baseUrl}}/videos/{{publicId}}
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.log(`Status: ${response.body.status}`);
+  client.log(`Assistir: ${request.environment.get('baseUrl')}/videos/${response.body.public_id}/stream`);
+  client.test('Vídeo pronto', () => {
+    client.assert(response.body.status === 'ready', 'Vídeo pronto: falhou');
+  });
+%}
+
+# ─────────────────────────────────────────────
+# 3. ASSISTIR E BAIXAR — sem login
+# ─────────────────────────────────────────────
+
+### 3.1 Consultar como anônimo
+GET {{baseUrl}}/videos/{{publicId}}
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Tem thumbnail', () => {
+    client.assert(typeof response.body.thumbnail_url === 'string', 'Tem thumbnail: falhou');
+  });
+%}
+
+### 3.2 Assistir um trecho
+# Para assistir de verdade, abra no navegador o endereço mostrado no 2.6.
+GET {{baseUrl}}/videos/{{publicId}}/stream
+Range: bytes=0-1023
+
+> {%
+  client.test('Status 206', () => {
+    client.assert([206].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Só o trecho pedido', () => {
+    client.assert(response.headers.valueOf('Content-Length') === '1024', 'Só o trecho pedido: falhou');
+  });
+%}
+
+### 3.3 Baixar
+GET {{baseUrl}}/videos/{{publicId}}/download
+
+> {%
+  client.test('Status 200', () => {
+    client.assert([200].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('É um anexo', () => {
+    client.assert(response.headers.valueOf('Content-Disposition').includes('attachment'), 'É um anexo: falhou');
+  });
+  client.test('Tamanho igual ao enviado', () => {
+    client.assert(response.headers.valueOf('Content-Length') === String(request.environment.get('videoSize')), 'Tamanho igual ao enviado: falhou');
+  });
+%}
+
+# ─────────────────────────────────────────────
+# 4. ERROS E CANCELAMENTO
+# ─────────────────────────────────────────────
+
+### 4.1 Sem login → 401
+POST {{baseUrl}}/videos
+Content-Type: application/json
+
+{
+  "filename": "video-teste.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": {{videoSize}},
+  "title": "Sem login"
+}
+
+> {%
+  client.test('Status 401', () => {
+    client.assert([401].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 4.2 Arquivo que não é vídeo → 400
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "filename": "foto.png",
+  "content_type": "image/png",
+  "size_bytes": 1000,
+  "title": "Foto"
+}
+
+> {%
+  client.test('Status 400', () => {
+    client.assert([400].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VALIDATION_ERROR', () => {
+    client.assert(response.body.error === 'VALIDATION_ERROR', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.3 Mais de 10 GiB → 400
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "filename": "grande.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": 10737418241,
+  "title": "Grande demais"
+}
+
+> {%
+  client.test('Status 400', () => {
+    client.assert([400].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VALIDATION_ERROR', () => {
+    client.assert(response.body.error === 'VALIDATION_ERROR', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.4 Vídeo inexistente → 404
+GET {{baseUrl}}/videos/AAAAAAAAAAA
+
+> {%
+  client.test('Status 404', () => {
+    client.assert([404].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VIDEO_NOT_FOUND', () => {
+    client.assert(response.body.error === 'VIDEO_NOT_FOUND', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.5 Criar um rascunho
+POST {{baseUrl}}/videos
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "filename": "video-teste.mp4",
+  "content_type": "video/mp4",
+  "size_bytes": {{videoSize}},
+  "title": "Rascunho"
+}
+
+> {%
+  client.test('Status 201', () => {
+    client.assert([201].includes(response.status), `Recebido ${response.status}`);
+  });
+  if (response.status === 201) client.global.set('draftId', response.body.public_id);
+%}
+
+### 4.6 Concluir sem enviar → 409
+POST {{baseUrl}}/videos/{{draftId}}/upload/complete
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 409', () => {
+    client.assert([409].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro UPLOAD_INCOMPLETE', () => {
+    client.assert(response.body.error === 'UPLOAD_INCOMPLETE', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.7 Dono assiste antes da hora → 409
+GET {{baseUrl}}/videos/{{draftId}}/stream
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 409', () => {
+    client.assert([409].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VIDEO_NOT_READY', () => {
+    client.assert(response.body.error === 'VIDEO_NOT_READY', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.8 Anônimo vê o rascunho → 404
+GET {{baseUrl}}/videos/{{draftId}}
+
+> {%
+  client.test('Status 404', () => {
+    client.assert([404].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VIDEO_NOT_FOUND', () => {
+    client.assert(response.body.error === 'VIDEO_NOT_FOUND', `Recebido ${response.body.error}`);
+  });
+%}
+
+### 4.9 Cancelar o rascunho
+DELETE {{baseUrl}}/videos/{{draftId}}/upload
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 204', () => {
+    client.assert([204].includes(response.status), `Recebido ${response.status}`);
+  });
+%}
+
+### 4.10 Rascunho não existe mais → 404
+GET {{baseUrl}}/videos/{{draftId}}
+Authorization: Bearer {{accessToken}}
+
+> {%
+  client.test('Status 404', () => {
+    client.assert([404].includes(response.status), `Recebido ${response.status}`);
+  });
+  client.test('Erro VIDEO_NOT_FOUND', () => {
+    client.assert(response.body.error === 'VIDEO_NOT_FOUND', `Recebido ${response.body.error}`);
+  });
+%}

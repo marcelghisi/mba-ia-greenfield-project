@@ -919,29 +919,29 @@ Ordem linear: SI-03.1 → SI-03.2 → SI-03.3 → SI-03.4 → SI-03.5 → SI-03.
 
 ## Deliverables
 
-- [ ] SI-03.1 — Infra: instalar dependências e configurar storage e fila
-- [ ] SI-03.2 — Infra: subir MinIO, Redis e FFmpeg no Docker Compose
-- [ ] SI-03.3 — Criar entidade Video e migration
-- [ ] SI-03.4 — Implementar StorageService
-- [ ] SI-03.5 — Implementar publicação na fila de vídeos
-- [ ] SI-03.6 — Adicionar autenticação opcional e limite por usuário
-- [ ] SI-03.7 — Iniciar upload com pré-cadastro do rascunho
-- [ ] SI-03.8 — Assinar e consultar partes do upload
-- [ ] SI-03.9 — Concluir upload e disparar o processamento
-- [ ] SI-03.10 — Cancelar upload
-- [ ] SI-03.11 — Consultar vídeo com regra de acesso única
-- [ ] SI-03.12 — Assistir por streaming e baixar o vídeo
-- [ ] SI-03.13 — Extrair metadados e gerar thumbnail com FFmpeg
-- [ ] SI-03.14 — Processar vídeo em segundo plano
-- [ ] SI-03.15 — Subir o worker em container próprio
-- [ ] SI-03.16 — Reconciliar vídeos parados e limpar uploads abandonados
-- [ ] SI-03.17 — Verificar o fluxo completo e o arquivo de 10GB
-- [ ] SI-03.18 — Atualizar contrato OpenAPI e documentação
+- [x] SI-03.1 — Infra: instalar dependências e configurar storage e fila
+- [x] SI-03.2 — Infra: subir MinIO, Redis e FFmpeg no Docker Compose
+- [x] SI-03.3 — Criar entidade Video e migration
+- [x] SI-03.4 — Implementar StorageService
+- [x] SI-03.5 — Implementar publicação na fila de vídeos
+- [x] SI-03.6 — Adicionar autenticação opcional e limite por usuário
+- [x] SI-03.7 — Iniciar upload com pré-cadastro do rascunho
+- [x] SI-03.8 — Assinar e consultar partes do upload
+- [x] SI-03.9 — Concluir upload e disparar o processamento
+- [x] SI-03.10 — Cancelar upload
+- [x] SI-03.11 — Consultar vídeo com regra de acesso única
+- [x] SI-03.12 — Assistir por streaming e baixar o vídeo
+- [x] SI-03.13 — Extrair metadados e gerar thumbnail com FFmpeg
+- [x] SI-03.14 — Processar vídeo em segundo plano
+- [x] SI-03.15 — Subir o worker em container próprio
+- [x] SI-03.16 — Reconciliar vídeos parados e limpar uploads abandonados
+- [x] SI-03.17 — Verificar o fluxo completo e o arquivo de 10GB
+- [x] SI-03.18 — Atualizar contrato OpenAPI e documentação
 
 **Full test suites** (a partir de `nestjs-project/`):
 
-- [ ] Backend tests pass (`docker compose exec nestjs-api npm test -- --runInBand`)
-- [ ] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e`)
-- [ ] Type/compilation checks pass (`docker compose exec nestjs-api npx tsc --noEmit`)
-- [ ] Lint passes (`docker compose exec nestjs-api npm run lint`)
-- [ ] Project builds successfully (`docker compose exec nestjs-api npm run build`)
+- [x] Backend tests pass (`docker compose exec nestjs-api npm test -- --runInBand`)
+- [x] E2E tests pass (`docker compose exec nestjs-api npm run test:e2e`)
+- [x] Type/compilation checks pass (`docker compose exec nestjs-api npx tsc --noEmit`)
+- [x] Lint passes (`docker compose exec nestjs-api npm run lint`)
+- [x] Project builds successfully (`docker compose exec nestjs-api npm run build`)
