@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 1/18 completed
+**SIs:** 2/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -12,9 +12,13 @@
   - `npm audit` aponta 108 vulnerabilidades no projeto; nenhuma nas bibliotecas novas. Fora do escopo.
 
 ### SI-03.2 — Infra: subir MinIO, Redis e FFmpeg no Docker Compose
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** no tests (infra); critérios conferidos por comando: 5 serviços no ar, Redis `PONG`, MinIO 200, `ffprobe` 5.1.9 no container da API; `app.e2e-spec.ts` 1/1
+- **Observations:**
+  - Persistência provada removendo e recriando só os containers `minio` e `redis`: os dados continuaram. O `docker compose down` completo não foi executado, porque o serviço `db` não tem volume nomeado e o banco local seria perdido.
+  - Fora do escopo: dar um volume nomeado ao serviço `db`.
+  - Sem `.env`, os comandos do Compose falham pedindo para copiar o `.env.example`.
+  - A porta do Redis não é publicada na máquina; só os containers o acessam.
 
 ### SI-03.3 — Criar entidade Video e migration
 - **Status:** pending
