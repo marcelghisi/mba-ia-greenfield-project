@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
 **Status:** in_progress
-**SIs:** 12/18 completed
+**SIs:** 13/18 completed
 
 ### SI-03.1 — Infra: instalar dependências e configurar storage e fila
 - **Status:** completed
@@ -106,9 +106,15 @@
   - A reprodução em um navegador real não foi testada.
 
 ### SI-03.13 — Extrair metadados e gerar thumbnail com FFmpeg
-- **Status:** pending
-- **Tests:** —
-- **Observations:** none
+- **Status:** completed
+- **Tests:** suíte completa 309/309 e E2E 88/88; `tsc --noEmit` e lint sem erros
+- **Observations:**
+  - Segurança: sem restrição, o FFmpeg abre endereços escritos em uma playlist renomeada para `.mp4` (SSRF). Só os formatos MP4/MOV e WebM/MKV e os protocolos HTTP(S) são aceitos. A proteção foi provada por remoção.
+  - Uma conexão perdida no meio da leitura também aparece como "Invalid data found", e o `ffmpeg` pode sair com sucesso e sem imagem. Os dois casos são tratados como temporários.
+  - Vídeos girados pelo celular têm largura e altura trocadas, para refletir como são exibidos.
+  - Limitação: um WebM sem duração no cabeçalho, comum em gravações feitas pelo navegador, vira `INVALID_MEDIA`, como define o Error Catalog.
+  - Limitação: um MKV com codecs de WebM é aceito, porque o `ffprobe` não informa a diferença.
+  - Os testes leem de um servidor HTTP local; a leitura pelo MinIO será coberta em SI-03.14.
 
 ### SI-03.14 — Processar vídeo em segundo plano
 - **Status:** pending
